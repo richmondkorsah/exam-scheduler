@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: exam-timetable
+
+  # One file beside the app. The curriculum is parsed once from a 517-page
+  # handbook and then only read, so the write load is a single import and the
+  # read load is one student at a time -- SQLite is sized for exactly that, and
+  # `rm` on the file is the reset button.
+  #
+  # Note SQLite cannot ALTER most columns, so `ddl-auto: update` adds tables and
+  # columns but will not change or drop one. When an entity changes shape,
+  # delete the file and re-import rather than expecting a migration.
+  datasource:
+    url: jdbc:sqlite:${EXAM_SCHEDULER_DB:./data/exam-scheduler.db}?foreign_keys=on&journal_mode=WAL&busy_timeout=5000
+    driver-class-name: org.sqlite.JDBC
+
+
+  jpa:
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+
+server:
+  # Railway injects PORT at runtime; 8080 is the local default.
+  port: ${PORT:8080}

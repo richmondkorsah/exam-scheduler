@@ -1,0 +1,28 @@
+### Build output
+backend/target/
+frontend/dist/
+frontend/node_modules/
+
+### Local database — regenerate by re-uploading the PDFs
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+
+### Secrets — never commit
+backend/src/main/resources/application-local.yaml
+!backend/src/main/resources/application-local.yaml.example
+.env
+.env.*
+!.env.example
+
+### Editors and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+### Source PDFs — real timetables and student registrations are not ours to publish
+*.pdf
+!docs/**/*.pdf

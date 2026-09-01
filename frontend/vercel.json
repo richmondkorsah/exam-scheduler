@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/timetable/:path*", "destination": "$BACKEND_URL/timetable/:path*" },
+    { "source": "/registration/:path*", "destination": "$BACKEND_URL/registration/:path*" },
+    { "source": "/api/:path*", "destination": "$BACKEND_URL/api/:path*" },
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+  ]
+}

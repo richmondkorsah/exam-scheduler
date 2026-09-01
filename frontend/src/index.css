@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * The palette the app already had, expressed as the token names shadcn/ui
+ * components read. Violet stays the accent; the neutrals are warmed very
+ * slightly so large tables do not read as pure grey.
+ */
+:root {
+  --radius: 0.7rem;
+
+  --background: oklch(0.99 0.002 285);
+  --foreground: oklch(0.18 0.012 285);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.012 285);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.012 285);
+
+  --primary: oklch(0.54 0.175 255);
+  --primary-foreground: oklch(0.99 0.002 285);
+  --secondary: oklch(0.96 0.005 285);
+  --secondary-foreground: oklch(0.25 0.014 285);
+  --muted: oklch(0.96 0.005 285);
+  --muted-foreground: oklch(0.5 0.014 285);
+  --accent: oklch(0.95 0.035 255);
+  --accent-foreground: oklch(0.38 0.15 255);
+
+  --destructive: oklch(0.55 0.2 27);
+  --destructive-foreground: oklch(0.99 0.002 285);
+
+  --border: oklch(0.92 0.005 285);
+  --input: oklch(0.9 0.006 285);
+  --ring: oklch(0.54 0.175 255);
+
+  /* Exam mode reads at a glance: sat in a hall, or sat online. */
+  --onsite: oklch(0.52 0.13 250);
+  --onsite-bg: oklch(0.95 0.03 250);
+  --online: oklch(0.5 0.12 165);
+  --online-bg: oklch(0.95 0.04 165);
+}
+
+.dark {
+  --background: oklch(0.16 0.008 285);
+  --foreground: oklch(0.96 0.003 285);
+  --card: oklch(0.2 0.01 285);
+  --card-foreground: oklch(0.96 0.003 285);
+  --popover: oklch(0.2 0.01 285);
+  --popover-foreground: oklch(0.96 0.003 285);
+
+  --primary: oklch(0.70 0.15 255);
+  --primary-foreground: oklch(0.17 0.02 255);
+  --secondary: oklch(0.26 0.012 285);
+  --secondary-foreground: oklch(0.96 0.003 285);
+  --muted: oklch(0.26 0.012 285);
+  --muted-foreground: oklch(0.68 0.012 285);
+  --accent: oklch(0.3 0.055 255);
+  --accent-foreground: oklch(0.88 0.09 255);
+
+  --destructive: oklch(0.68 0.17 25);
+  --destructive-foreground: oklch(0.16 0.008 285);
+
+  --border: oklch(0.29 0.012 285);
+  --input: oklch(0.33 0.014 285);
+  --ring: oklch(0.70 0.15 255);
+
+  --onsite: oklch(0.76 0.11 250);
+  --onsite-bg: oklch(0.3 0.05 250);
+  --online: oklch(0.76 0.11 165);
+  --online-bg: oklch(0.28 0.05 165);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-onsite: var(--onsite);
+  --color-onsite-bg: var(--onsite-bg);
+  --color-online: var(--online);
+  --color-online-bg: var(--online-bg);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A 1100-course picker is the one place this app scrolls a lot. */
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}

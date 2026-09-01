@@ -1,0 +1,17 @@
+# Copy to application-local.yaml and fill in. That copy is gitignored and is
+# excluded from the jar by the <resources> block in pom.xml, so it stays on your
+# machine.
+#
+# The standalone tools read GEMINI_API_KEY from the environment and do not need
+# this file:
+#
+#   export GEMINI_API_KEY='...'
+#
+# Nothing in the application currently calls Gemini; this is here for when
+# something does.
+gemini:
+  api:
+    # Google AI Studio: https://aistudio.google.com/apikey
+    # Not api.gemini.com, which is a currency exchange.
+    base-url: https://generativelanguage.googleapis.com
+    key: ${GEMINI_API_KEY:}

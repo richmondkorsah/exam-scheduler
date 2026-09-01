@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/timetable/:path*", "destination": "$BACKEND_URL/timetable/:path*" },
-    { "source": "/registration/:path*", "destination": "$BACKEND_URL/registration/:path*" },
-    { "source": "/api/:path*", "destination": "$BACKEND_URL/api/:path*" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    { "source": "/timetable/:path*",    "destination": "https://exam-scheduler-production-eadf.up.railway.app/timetable/:path*" },
+    { "source": "/registration/:path*", "destination": "https://exam-scheduler-production-eadf.up.railway.app/registration/:path*" },
+    { "source": "/api/:path*",          "destination": "https://exam-scheduler-production-eadf.up.railway.app/api/:path*" },
+    { "source": "/(.*)",                "destination": "/index.html" }
   ]
 }

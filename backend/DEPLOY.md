@@ -1,4 +1,4 @@
-# Deploying
+  # Deploying
 
 Two pieces, two hosts: the frontend is static and goes to Vercel, the backend is
 a JVM service and goes to Railway. Vercel has no Java runtime, so it cannot host
@@ -50,8 +50,12 @@ service, which keeps every API call same-origin. That is deliberate: same-origin
 means no CORS preflight, no allowed-origin list to keep in step with deploy URLs,
 and no class of failure that only shows up on POST.
 
-Set `BACKEND_URL` in Vercel's environment to the Railway service's public URL,
-then redeploy so the rewrite picks it up.
+The Railway URL is written into `vercel.json` literally. Vercel does not expand
+environment variables in a rewrite's `destination` -- `$BACKEND_URL` there is
+sent as those twelve characters -- so the alternative is the lower-level `routes`
+block with an `env` array, which cannot be combined with `rewrites`. The URL is
+public and belongs in the repository; change it in one place if the backend
+moves.
 
 ### If you would rather call Railway directly
 

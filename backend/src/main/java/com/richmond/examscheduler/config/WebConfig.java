@@ -13,12 +13,15 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * pinning the port turns that into a 403 on POST with nothing on the page to
  * explain it.
  *
- * <p>Deployments need nothing here. The frontend is served behind rewrites that
- * pass {@code /timetable} and {@code /registration} through to this service, so
- * the browser sees one origin and never sends a preflight. {@code
- * CORS_ALLOWED_ORIGINS} exists for the other arrangement -- a frontend calling
- * this service directly across origins -- and takes a comma-separated list of
- * origins, e.g. {@code https://exams.example.com}.
+ * <p>Deployments must set {@code CORS_ALLOWED_ORIGINS}, a comma-separated list
+ * of origins or patterns, e.g. {@code https://exams.example.com}. This holds
+ * even when the frontend is served behind rewrites that pass {@code /timetable}
+ * and {@code /registration} through to this service: the browser treats that as
+ * one origin and skips the preflight, but it still sends {@code Origin} on every
+ * POST, and Spring rejects an unlisted one with a 403 whose body is the bare
+ * string "Invalid CORS request". GET keeps working, because same-origin GETs
+ * carry no {@code Origin} at all -- so the symptom is a page that loads its data
+ * fine and then fails on every upload.
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {

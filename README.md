@@ -74,6 +74,50 @@ the page to explain it.
 
 Re-uploading replaces the previous timetable entirely.
 
+## The tour
+
+A first visit opens a guided walkthrough of that sequence: the registration
+upload, the programme field, the picker, the stat cards, the schedule, the
+corrections and the download. It spotlights each one in turn, and the `?` in
+the header replays it at any point.
+
+`frontend/src/components/Tour.tsx` holds both the steps and the mechanism;
+`frontend/src/lib/tour.ts` holds only `useTour`, which decides whether to open
+it. Three things about it are worth knowing before changing it.
+
+**Steps whose target is missing are dropped, and the list is settled once.**
+Most of the app does not exist until some courses are ticked — there are no
+stat cards, no table and no download button on a first visit — so the tour
+resolves `data-tour` anchors when it opens and shows the six steps a fresh page
+has, or all nine once there is a schedule. Resolving per step instead would
+grow "3 of 6" into "3 of 9" under whoever is reading it, which is why the list
+is a `useState` initialiser in a component mounted only while the tour is open,
+rather than an effect that resynchronises.
+
+That is also why `useTour` waits for the first preview when a selection was
+restored from a previous visit: the tour would otherwise resolve its steps in
+the gap before the schedule renders and silently drop three of them.
+
+**The dimming and the click-blocking are two different layers.** One is
+transparent and carries a `clip-path` with a rectangular hole in it, so it
+swallows clicks everywhere except the target — you can drop your registration
+on the drop zone while the step describing it is open. The other is a rounded
+rectangle over the hole casting a 9999px shadow outwards, which is what
+actually dims the page, and is how the hole gets rounded corners that
+`clip-path` alone will not give it. The container above both is
+`pointer-events-none`: a transparent `<div>` still takes the click otherwise,
+and the interactive hole was not interactive at all.
+
+**The spotlight re-measures every frame** rather than listening for scroll.
+One `requestAnimationFrame` loop covers scrolling, resizing, the smooth-scroll
+animation between steps, and a target that changes shape underneath it; state
+only updates when the rectangle actually moves.
+
+Whether it has been seen is `exam-scheduler.tour-seen` in `localStorage`,
+holding `TOUR_VERSION` rather than a boolean — bump that constant and everyone
+who has already seen the tour is shown the new one once.
+
+
 Students never upload a timetable; it ships with the build. `POST
 /timetable/upload` still exists as the operator's route for a mid-semester
 reissue, and what it stores survives a restart, so re-exporting the CSV is not a

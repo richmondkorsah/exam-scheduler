@@ -81,7 +81,7 @@ export function SchedulePanel({
 
   if (!preview) {
     return (
-      <Card>
+      <Card data-tour="schedule">
         <CardContent className="text-muted-foreground py-10 text-center text-sm">
           {loading ? (
             <span className="inline-flex items-center gap-2">
@@ -126,6 +126,7 @@ export function SchedulePanel({
       <Card
         className={cn('min-w-0 overflow-hidden', loading && 'opacity-60 transition-opacity')}
         aria-busy={loading}
+        data-tour="schedule"
       >
         <CardHeader className="flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -141,6 +142,7 @@ export function SchedulePanel({
             className="w-full sm:w-auto"
             onClick={onGenerate}
             disabled={generating || exams.length === 0}
+            data-tour="download"
           >
             {generating ? (
               <>
@@ -182,7 +184,7 @@ export function SchedulePanel({
               Nothing scheduled for the courses you picked.
             </p>
           ) : (
-            <>
+            <div data-tour="corrections">
               {/*
                 A phone gets cards, not a table. Even cut down to four columns
                 the table clipped its own dates ("Sat, 29 Au…") and put the
@@ -347,7 +349,7 @@ export function SchedulePanel({
               </TableBody>
             </Table>
               </div>
-            </>
+            </div>
           )}
 
           <AddCourse courses={courses} exams={exams} onAdd={onAddCourse} />

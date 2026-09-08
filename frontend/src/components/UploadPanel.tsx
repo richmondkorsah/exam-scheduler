@@ -21,6 +21,8 @@ type Props<S> = {
   unplaced?: (summary: S) => { count: number; sample: string[] }
   /** Anything the caller wants under the drop zone, e.g. what is already loaded. */
   footer?: ReactNode
+  /** `data-tour` name, when the product tour has a step about this panel. */
+  anchor?: string
   onUploaded: (summary: S) => void
 }
 
@@ -42,6 +44,7 @@ export function UploadPanel<S>({
   summarise,
   unplaced,
   footer,
+  anchor,
   onUploaded,
 }: Props<S>) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -70,7 +73,7 @@ export function UploadPanel<S>({
   const skipped = summary && unplaced ? unplaced(summary) : null
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" data-tour={anchor}>
       <details open={forceOpen} className="group">
         <summary className="hover:bg-muted/40 flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">

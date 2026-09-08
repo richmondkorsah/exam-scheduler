@@ -1,8 +1,9 @@
-import { AlertTriangle, GraduationCap, Moon, Sun } from 'lucide-react'
+import { AlertTriangle, CircleHelp, GraduationCap, Moon, Sun } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { CoursePicker } from '@/components/CoursePicker'
 import { SchedulePanel } from '@/components/SchedulePanel'
+import { Tour } from '@/components/Tour'
 import { UploadPanel } from '@/components/UploadPanel'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -15,6 +16,7 @@ import {
   uploadRegistration,
 } from '@/api'
 import { codeKey } from '@/lib/schedule'
+import { useTour } from '@/lib/tour'
 import type {
   CourseOption,
   RegistrationSchedule,
@@ -258,6 +260,18 @@ function App() {
   // schedule on screen for a frame.
   const hasSelection = selectionKey !== ''
 
+  const hasTimetable = courses.length > 0
+  // Held back until there is something to point at. The course list has to
+  // have arrived, and where a selection was restored from a previous visit the
+  // first preview does too: the stat cards, the schedule and its editable rows
+  // are three of the tour's steps, and it drops the steps it cannot see.
+  const tour = useTour(
+    !loading &&
+      !loadError &&
+      hasTimetable &&
+      (!hasSelection || preview !== null || previewError !== null),
+  )
+
   const toggle = useCallback((courseCode: string) => {
     setSelected((current) => {
       const next = new Set(current)
@@ -377,8 +391,6 @@ function App() {
     return typed === '' ? base : { ...base, programme: typed }
   })()
 
-  const hasTimetable = courses.length > 0
-
   return (
     <div className="min-h-svh">
       <header className="bg-background/80 sticky top-0 z-10 border-b backdrop-blur">
@@ -392,6 +404,15 @@ function App() {
               Your exam dates and times, as a PDF you can print.
             </p>
           </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Show me around"
+            title="Show me around"
+            onClick={tour.start}
+          >
+            <CircleHelp className="size-4" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -411,6 +432,7 @@ function App() {
           intro="Get your Proof of Registration from the student portal and drop it here."
           busyLabel="Reading your registration…"
           upload={uploadRegistration}
+          anchor="registration"
           onUploaded={applyRegistration}
           summarise={(result) => (
             <>
@@ -423,7 +445,7 @@ function App() {
         />
 
 
-        <Card className="px-5 py-4">
+        <Card className="px-5 py-4" data-tour="programme">
           <label className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             <span className="text-sm font-medium whitespace-nowrap">Programme</span>
             <Input
@@ -502,6 +524,8 @@ function App() {
           </div>
         )}
       </main>
+
+      <Tour open={tour.open} onClose={tour.close} />
     </div>
   )
 }

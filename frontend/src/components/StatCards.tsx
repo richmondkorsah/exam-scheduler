@@ -17,7 +17,7 @@ export function StatCards({ exams }: Props) {
   const last = exams[exams.length - 1]
 
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-3" data-tour="stats">
       <Stat
         icon={<Clock className="size-4" />}
         label="Next exam"

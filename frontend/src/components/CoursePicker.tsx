@@ -58,7 +58,10 @@ export function CoursePicker({
   const hidden = matches.length - shown.length
 
   return (
-    <Card className="flex max-h-[26rem] flex-col lg:max-h-[calc(100vh-8rem)]">
+    <Card
+      className="flex max-h-[26rem] flex-col lg:max-h-[calc(100vh-8rem)]"
+      data-tour="courses"
+    >
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
           <CardTitle>Your courses</CardTitle>

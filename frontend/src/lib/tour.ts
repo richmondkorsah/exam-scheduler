@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * tour should be shown it again. Stored as the version rather than a boolean
  * so that is possible at all.
  */
-const TOUR_VERSION = '1'
+const TOUR_VERSION = '2'
 const SEEN_KEY = 'exam-scheduler.tour-seen'
 
 /**

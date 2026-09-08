@@ -19,13 +19,23 @@ type Step = {
   body: ReactNode
 }
 
+/**
+ * A step's list of cases. Bulleted rather than run together in a paragraph:
+ * every line here is a different problem a student might have, and a reader
+ * with one of them should be able to find their line without reading the
+ * other three.
+ */
+function Cases({ children }: { children: ReactNode }) {
+  return <ul className="marker:text-muted-foreground list-disc space-y-1.5 pl-4">{children}</ul>
+}
+
 const STEPS: Step[] = [
   {
     id: 'welcome',
     title: 'Build your exam schedule',
     body: (
       <>
-        <p>Pick the courses you're sitting and download your exam dates as a PDF.</p>
+        <p>Tick the courses you're sitting. You get back a PDF of your exam dates and times.</p>
         <p className="text-muted-foreground">
           This tour takes about a minute. Press Esc to leave it.
         </p>
@@ -37,10 +47,15 @@ const STEPS: Step[] = [
     target: 'registration',
     title: 'Upload your registration',
     body: (
-      <p>
-        Get your <strong>Proof of Registration</strong> from the student portal and drop it here.
-        The courses on it are ticked for you and your schedule is built from them.
-      </p>
+      <>
+        <p>
+          Download your <strong>Proof of Registration</strong> from the student portal. It's a PDF.
+        </p>
+        <p>
+          Drop it on this box, or click the box to choose the file. Every course listed on it gets
+          ticked for you.
+        </p>
+      </>
     ),
   },
   {
@@ -48,24 +63,29 @@ const STEPS: Step[] = [
     target: 'programme',
     title: 'Check your programme name',
     body: (
-      <p>
-        The portal cuts it short, like <em>BACHELOR OF SCIENCE (MATHEMATICAL SCI</em>. Type the full
-        name here. It gets printed at the top of your schedule.
-      </p>
+      <>
+        <p>The portal cuts this name short, so you might see:</p>
+        <p className="text-muted-foreground">BACHELOR OF SCIENCE (MATHEMATICAL SCI</p>
+        <p>
+          Finish it yourself: <strong>BACHELOR OF SCIENCE (MATHEMATICAL SCIENCE)</strong>. It's
+          printed at the top of your PDF.
+        </p>
+      </>
     ),
   },
   {
     id: 'courses',
     target: 'courses',
-    title: 'No registration? Pick them here',
+    title: 'No registration? Tick them here',
     body: (
       <>
         <p>
-          Search by code or title and tick the ones you're sitting. You get the same schedule either
-          way.
+          Type a course code like <strong>DCIT204</strong>, or part of a title like{' '}
+          <strong>database</strong>. Then tick every course you're sitting.
         </p>
         <p className="text-muted-foreground">
-          Ticked courses stay at the top of the list, and they're still there if you refresh.
+          Ticked courses move to the top of the list, and they're still ticked if you close the page
+          and come back.
         </p>
       </>
     ),
@@ -74,13 +94,29 @@ const STEPS: Step[] = [
     id: 'stats',
     target: 'stats',
     title: 'Your next exam',
-    body: <p>When your next paper is, how many you have, and when the exam period ends.</p>,
+    body: (
+      <>
+        <p>What the three cards mean:</p>
+        <Cases>
+          <li>
+            <strong>Next exam</strong> is the paper you're sitting soonest, and how many days away
+            it is.
+          </li>
+          <li>
+            <strong>Exams</strong> is how many you have in total.
+          </li>
+          <li>
+            <strong>Exam period</strong> is your first exam day and your last.
+          </li>
+        </Cases>
+      </>
+    ),
   },
   {
     id: 'schedule',
     target: 'schedule',
     title: 'Your schedule',
-    body: <p>This table is exactly what the PDF will contain.</p>,
+    body: <p>Every paper you're sitting, soonest first. This is what goes into the PDF.</p>,
   },
   {
     id: 'corrections',
@@ -88,14 +124,25 @@ const STEPS: Step[] = [
     title: "Fix anything that's wrong",
     body: (
       <>
-        <p>
-          Remove a row with the X, or add a course with the search box below. Click an exam date to
-          change <strong>the date and the time</strong> if your department moved the paper. A course
-          examined twice shows both dates until you pick one.
-        </p>
+        <p>The timetable isn't always right for you. Fix it here:</p>
+        <Cases>
+          <li>
+            <strong>Course you're not sitting?</strong> Click the X on its row.
+          </li>
+          <li>
+            <strong>Course missing?</strong> Add it in the search box under the table.
+          </li>
+          <li>
+            <strong>Paper was moved?</strong> Click the exam date to change the date and the time.
+          </li>
+          <li>
+            <strong>Two dates on one course?</strong> It's examined twice. Pick the sitting you're
+            going to.
+          </li>
+        </Cases>
         <p className="text-muted-foreground">
-          Changes you make are printed in italic and marked on the PDF, so they can't be mistaken
-          for the official times.
+          Anything you change prints in italic and is marked on the PDF, so it can't be mistaken for
+          the official time.
         </p>
       </>
     ),
@@ -104,7 +151,12 @@ const STEPS: Step[] = [
     id: 'download',
     target: 'download',
     title: 'Download your PDF',
-    body: <p>Landscape A4 with all six columns. Print it or keep it on your phone.</p>,
+    body: (
+      <p>
+        Landscape A4, with the date, time, course code, title and exam mode. Print it, or keep it on
+        your phone.
+      </p>
+    ),
   },
   {
     id: 'done',
@@ -112,10 +164,11 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Open this tour again with the <strong>?</strong> button in the header.
+          Open this tour again with the <strong>?</strong> button at the top of the page.
         </p>
         <p className="text-muted-foreground">
-          Nothing is saved to a server. Your courses and changes stay in this browser.
+          Your registration is read and thrown away, never stored. Your ticks and edits stay in this
+          browser.
         </p>
       </>
     ),

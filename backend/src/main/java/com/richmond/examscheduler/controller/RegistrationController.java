@@ -20,10 +20,13 @@ import java.util.List;
 /**
  * Turns a student's Proof of Registration straight into their exam schedule.
  *
- * <p>This is the short path, and the reason the handbook is no longer needed:
- * the registration already says what the student is sitting, so nothing has to
- * be inferred from a programme, a level, or a set of prescribed courses that
+ * <p>The registration already says what the student is sitting, so nothing has
+ * to be inferred from a programme, a level, or a set of prescribed courses that
  * may not match what they actually registered for.
+ *
+ * <p>The PDF itself comes from {@code POST /timetable/generate}, with the header
+ * returned here. By the time a student downloads, they may have chosen a sitting
+ * or corrected a date, and those travel in that request.
  */
 @RestController
 @RequestMapping("/registration")
@@ -67,32 +70,6 @@ public class RegistrationController {
 
         return ResponseEntity.ok(new RegistrationSchedule(
                 registration.courses(), ScheduleHeader.of(registration), schedule));
-    }
-
-    /**
-     * The same, as the PDF the student downloads -- headed with their
-     * university, college, school and programme, all read from the document
-     * they uploaded.
-     */
-    @PostMapping(value = "/generate", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<byte[]> generate(@RequestParam("file") MultipartFile file)
-            throws IOException {
-        Registration registration = parser.parse(file.getBytes());
-        if (registration.courses().isEmpty()) {
-            throw new TimetableService.TimetableParseException(
-                    "No registered courses found. Is this a Proof of Registration from the "
-                            + "student portal?");
-        }
-        byte[] pdf = timetable.generatePersonalSchedule(
-                new GenerateRequest(registration.courseCodes(), List.of(), List.of(), null),
-                ScheduleHeader.of(registration));
-
-        // Named for the session, not the student: a file called
-        // exam-schedule-22305188.pdf announces whose it is to anyone who sees it
-        // in a downloads folder or an email attachment.
-        return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"exam-schedule.pdf\"")
-                .body(pdf);
     }
 
     /**

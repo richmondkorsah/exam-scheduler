@@ -1,4 +1,4 @@
-  # Deploying
+# Deploying
 
 Two pieces, two hosts: the frontend is static and goes to Vercel, the backend is
 a JVM service and goes to Railway. Vercel has no Java runtime, so it cannot host
@@ -14,24 +14,31 @@ already here. Three settings are not optional:
 | --- | --- | --- |
 | Root directory | `backend` | This is a monorepo. Pointed at the repository root, Railway finds the frontend's `package.json` first and builds the wrong thing. |
 | `NIXPACKS_JDK_VERSION` | `21` | Nixpacks defaults to JDK 17. This project sets `<java.version>21</java.version>` and will not compile on 17. |
-| `EXAM_SCHEDULER_DB` | `/app/data/exam-scheduler.db` | Where the volume is mounted; see below. |
+| `CORS_ALLOWED_ORIGINS` | the Vercel URL, e.g. `https://exam-scheduler.vercel.app` | The rewrite makes calls same-origin to the browser, but it still sends `Origin` on every POST, and Spring rejects an unlisted one with a bare 403. Uploads and downloads fail while the page itself loads fine. See `WebConfig`. |
 
 Nixpacks starts the app with `java -Dserver.port=$PORT -jar target/*jar`, and
 `application.yaml` also reads `${PORT:8080}`, so the port is handled either way.
 
-### The volume
+### No volume, no database
 
-Add a volume to the service and mount it at **`/app/data`**. Without one the
-database lives in the container's own filesystem and every deploy wipes the
-uploads.
+The backend stores nothing. The timetable is a CSV inside the jar, read into
+memory at startup, and everything a student chooses travels in their requests.
+So the service needs no volume, and a deploy is the whole of a timetable change.
 
-Two Railway details make this fiddly, and both bite silently:
+A new semester is a new CSV beside the old one in
+`src/main/resources/timetable/`, named for it
+(`exams-2026-2027-sem1-provisional.csv`); nothing else changes. The app serves
+whichever CSV's exams are still to come, so it can ship weeks early and takes
+over the day after the previous semester's last paper. Two CSVs for overlapping
+dates, such as a provisional timetable and its reissue, stop the app from
+starting — the health check fails and the previous deploy keeps serving — so a
+reissue replaces the file it supersedes in the same change. No variable needs
+setting; `TIMETABLE_CSV` (`timetable.csv`) still forces one by hand.
 
-- Volumes mount when the container **starts**, not during the build. Nothing
-  written at build time survives.
-- Volumes mount owned by **root**. The app runs as root, so this is fine as-is.
-  If you ever run it as a non-root user, set `RAILWAY_RUN_UID=0` on the service
-  or the app will fail to open its own database.
+Earlier versions kept the timetable in SQLite on a volume at `/app/data`. If the
+service still has that volume and an `EXAM_SCHEDULER_DB` variable, both are now
+unused and can be removed. The old database's "load the CSV only into an empty
+table" rule was why a redeployed CSV used not to take effect.
 
 ### With Docker instead
 
@@ -68,7 +75,12 @@ sync; the rewrite is the better default.
 
 The backend first: the frontend's rewrite needs its URL.
 
-1. Deploy the backend, add the volume, confirm `/actuator/health` returns `UP`.
-2. Confirm the timetable loaded: `GET /timetable/courses` should return about
-   1,144 courses, read from the CSV in the image at startup.
-3. Deploy the frontend with `BACKEND_URL` pointing at it.
+1. Deploy the backend and confirm `/actuator/health` returns `UP`. A CSV that
+   is missing or does not parse stops the app from starting, so a bad one fails
+   the health check and Railway keeps the previous deploy serving.
+2. Confirm the timetable loaded: `GET /timetable/info` should say
+   `"title": "2026/27 first semester"`, `"provisional": true` and about 1,215
+   courses. The deploy log says `Loaded N sittings of M courses from <file>,
+   exams <first> to <last>`, and how many timetables it chose from.
+3. Put the Railway URL in `frontend/vercel.json` if it changed, then deploy the
+   frontend.

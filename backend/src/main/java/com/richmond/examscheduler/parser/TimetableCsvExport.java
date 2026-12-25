@@ -19,7 +19,7 @@ import java.util.List;
  *
  * <p>Run once per semester, by hand, when DAMS publishes a timetable. The
  * timetable is the same for everyone and changes a few times a year, so parsing
- * it on every startup -- or asking each student to upload the same 19-page PDF --
+ * it on every startup -- or asking each student to upload the same 37-page PDF --
  * is work done repeatedly to reach an answer that was already known. The CSV is
  * checked in, so a bad parse shows up as a diff before it reaches anyone.
  *
@@ -78,6 +78,9 @@ public final class TimetableCsvExport {
                 result.skippedLines().isEmpty() ? "" : "   <-- inspect these before shipping the CSV");
         result.skippedLines().stream().limit(10)
                 .forEach(line -> System.out.printf("      %s%n", line));
+        System.out.printf("  corrected: %d%s%n", result.corrections().size(),
+                result.corrections().isEmpty() ? "" : "   <-- read differently from the print; check each");
+        result.corrections().forEach(note -> System.out.printf("      %s%n", note));
     }
 
     /** RFC 4180 quoting: course titles carry commas and the odd quotation mark. */

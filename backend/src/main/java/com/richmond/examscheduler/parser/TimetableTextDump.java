@@ -31,7 +31,7 @@ public final class TimetableTextDump {
         boolean showRawText = !List.of(args).contains("--quiet");
 
         byte[] pdf = Files.readAllBytes(pdfPath);
-        String text = PdfTextExtractor.extract(pdf);
+        String text = PdfTextExtractor.extractRows(pdf);
 
         System.out.printf("File      : %s (%,d bytes)%n", pdfPath.getFileName(), pdf.length);
         System.out.printf("Pages     : %d%n", PdfTextExtractor.pageCount(pdf));
@@ -67,6 +67,12 @@ public final class TimetableTextDump {
             result.skippedLines().forEach(line -> System.out.println("  " + line));
         }
 
+        if (!result.corrections().isEmpty()) {
+            System.out.println();
+            System.out.println("=== READ DIFFERENTLY FROM THE PRINT ===");
+            result.corrections().forEach(note -> System.out.println("  " + note));
+        }
+
         long distinctCourses = result.entries().stream()
                 .map(ExamEntry::getCourseCode).distinct().count();
         long missingTimes = result.entries().stream().filter(e -> e.getStartTime() == null).count();
@@ -74,6 +80,7 @@ public final class TimetableTextDump {
 
         System.out.println();
         System.out.println("=== SUMMARY ===");
+        System.out.printf("  layout          : %s%n", new PdfTimetableParser().describeLayout(text));
         System.out.printf("  lines read      : %d%n", result.totalLines());
         System.out.printf("  entries parsed  : %d%n", result.entries().size());
         System.out.printf("  distinct courses: %d%n", distinctCourses);

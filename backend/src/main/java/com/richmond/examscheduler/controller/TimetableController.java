@@ -1,54 +1,78 @@
 package com.richmond.examscheduler.controller;
 
+import com.richmond.examscheduler.domain.TimetableEdition;
 import com.richmond.examscheduler.dto.CourseOption;
 import com.richmond.examscheduler.dto.GenerateRequest;
 import com.richmond.examscheduler.dto.SchedulePreview;
-import com.richmond.examscheduler.dto.UploadSummary;
+import com.richmond.examscheduler.dto.TimetableInfo;
 import com.richmond.examscheduler.service.TimetableService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * The semester's timetable, read-only.
+ *
+ * <p>There is deliberately no upload here. The timetable is the same for every
+ * student and ships with the build as a CSV (see {@code TimetableCsvExport}), so
+ * a new one is a new deploy. An upload route on a service with no accounts is a
+ * route anyone can use to replace every student's timetable at once.
+ */
 @RestController
 @RequestMapping("/timetable")
 public class TimetableController {
 
     private final TimetableService service;
+    private final TimetableEdition edition;
+    private final DataSize uploadLimit;
 
-    public TimetableController(TimetableService service) {
+    public TimetableController(TimetableService service, TimetableEdition edition,
+                               @Value("${spring.servlet.multipart.max-file-size:1MB}") DataSize uploadLimit) {
         this.service = service;
+        this.edition = edition;
+        this.uploadLimit = uploadLimit;
     }
 
-    /** Admin action: upload the semester's master timetable, replacing the previous one. */
-    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public UploadSummary upload(@RequestParam("file") MultipartFile file) throws IOException {
-        if (file.isEmpty()) {
-            throw new TimetableService.TimetableParseException("The uploaded file is empty.");
-        }
-        String name = file.getOriginalFilename() == null ? "timetable.pdf" : file.getOriginalFilename();
-        if (!name.toLowerCase().endsWith(".pdf")) {
-            throw new TimetableService.TimetableParseException("Only PDF files can be uploaded.");
-        }
-        return service.replaceTimetable(name, file.getBytes());
+    /** Which timetable is loaded and what it covers, for the page's heading. */
+    @GetMapping("/info")
+    public ResponseEntity<TimetableInfo> info() {
+        return ResponseEntity.ok()
+                .eTag("W/\"" + service.timetableVersion() + "\"")
+                .cacheControl(CacheControl.noCache())
+                .body(service.describe(edition, uploadLimit.toBytes()));
     }
 
-    /** Every course code in the current timetable, for the picker. */
+    /**
+     * Every course code in the current timetable, for the picker.
+     *
+     * <p>About 100 KB of JSON that only changes with a deploy, and every visit
+     * asks for it. {@code no-cache} plus an ETag means the browser always asks
+     * whether it is still current, so a reissue is never missed, and is told
+     * 304 in a few bytes when it is.
+     *
+     * <p>The ETag is weak on purpose. Tomcat will not gzip a response that has a
+     * strong one, because a strong ETag promises identical bytes and the gzipped
+     * body is not. A weak one says "the same content", which is the truth.
+     */
     @GetMapping("/courses")
-    public List<CourseOption> courses() {
-        return service.listCourses();
+    public ResponseEntity<List<CourseOption>> courses() {
+        return ResponseEntity.ok()
+                .eTag("W/\"" + service.timetableVersion() + "\"")
+                .cacheControl(CacheControl.noCache())
+                .body(service.listCourses());
     }
 
     /**

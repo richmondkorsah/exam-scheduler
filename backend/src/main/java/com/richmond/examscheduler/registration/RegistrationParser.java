@@ -24,10 +24,10 @@ import java.util.regex.Pattern;
  * </pre>
  *
  * <p>Patterns live here rather than in a token class of their own, unlike the
- * timetable and the handbook. Those are hundreds of pages whose layout varies
- * between departments and between years, and separating the patterns is what
- * makes them tunable. This is one screen of output from one system, and a
- * token file for five expressions would be ceremony.
+ * timetable's. That is dozens of pages whose layout varies between departments
+ * and between years, and separating its patterns is what makes them tunable.
+ * This is one screen of output from one system, and a token file for five
+ * expressions would be ceremony.
  *
  * <p>Three things about the format are worth knowing:
  *
@@ -77,8 +77,15 @@ public class RegistrationParser {
     /** The printed-page footer, e.g. {@code 1 of 1}. */
     private static final Pattern PAGE_FOOTER = Pattern.compile("^\\d+\\s+of\\s+\\d+\\b");
 
+    /**
+     * A Proof of Registration is one page, two for a long course list. Reading
+     * stops after this many, so a 500-page PDF uploaded by mistake (or on
+     * purpose) is refused as quickly as a short one.
+     */
+    static final int MAX_PAGES = 5;
+
     public Registration parse(byte[] pdf) throws IOException {
-        return parseText(PdfTextExtractor.extract(pdf));
+        return parseText(PdfTextExtractor.extract(pdf, MAX_PAGES));
     }
 
     /** Parses already-extracted text, so the format can be tested without a PDF. */

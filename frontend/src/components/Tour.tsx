@@ -1,8 +1,10 @@
-import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { exampleTitleWord } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
+import type { CourseOption } from '@/types'
 
 type Step = {
   id: string
@@ -29,151 +31,182 @@ function Cases({ children }: { children: ReactNode }) {
   return <ul className="marker:text-muted-foreground list-disc space-y-1.5 pl-4">{children}</ul>
 }
 
-const STEPS: Step[] = [
-  {
-    id: 'welcome',
-    title: 'Build your exam schedule',
-    body: (
-      <>
-        <p>Tick the courses you're sitting. You get back a PDF of your exam dates and times.</p>
-        <p className="text-muted-foreground">
-          This tour takes about a minute. Press Esc to leave it.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: 'registration',
-    target: 'registration',
-    title: 'Upload your registration',
-    body: (
-      <>
-        <p>
-          Download your <strong>Proof of Registration</strong> from the student portal. It's a PDF.
-        </p>
-        <p>
-          Drop it on this box, or click the box to choose the file. Every course listed on it gets
-          ticked for you.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: 'programme',
-    target: 'programme',
-    title: 'Check your programme name',
-    body: (
-      <>
-        <p>The portal cuts this name short, so you might see:</p>
-        <p className="text-muted-foreground">BACHELOR OF SCIENCE (MATHEMATICAL SCI</p>
-        <p>
-          Finish it yourself: <strong>BACHELOR OF SCIENCE (MATHEMATICAL SCIENCE)</strong>. It's
-          printed at the top of your PDF.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: 'courses',
-    target: 'courses',
-    title: 'No registration? Tick them here',
-    body: (
-      <>
-        <p>
-          Type a course code like <strong>DCIT204</strong>, or part of a title like{' '}
-          <strong>database</strong>. Then tick every course you're sitting.
-        </p>
-        <p className="text-muted-foreground">
-          Ticked courses move to the top of the list, and they're still ticked if you close the page
-          and come back.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: 'stats',
-    target: 'stats',
-    title: 'Your next exam',
-    body: (
-      <>
-        <p>What the three cards mean:</p>
-        <Cases>
-          <li>
-            <strong>Next exam</strong> is the paper you're sitting soonest, and how many days away
-            it is.
-          </li>
-          <li>
-            <strong>Exams</strong> is how many you have in total.
-          </li>
-          <li>
-            <strong>Exam period</strong> is your first exam day and your last.
-          </li>
-        </Cases>
-      </>
-    ),
-  },
-  {
-    id: 'schedule',
-    target: 'schedule',
-    title: 'Your schedule',
-    body: <p>Every paper you're sitting, soonest first. This is what goes into the PDF.</p>,
-  },
-  {
-    id: 'corrections',
-    target: 'corrections',
-    title: "Fix anything that's wrong",
-    body: (
-      <>
-        <p>The timetable isn't always right for you. Fix it here:</p>
-        <Cases>
-          <li>
-            <strong>Course you're not sitting?</strong> Click the X on its row.
-          </li>
-          <li>
-            <strong>Course missing?</strong> Add it in the search box under the table.
-          </li>
-          <li>
-            <strong>Paper was moved?</strong> Click the exam date to change the date and the time.
-          </li>
-          <li>
-            <strong>Two dates on one course?</strong> It's examined twice. Pick the sitting you're
-            going to.
-          </li>
-        </Cases>
-        <p className="text-muted-foreground">
-          Anything you change prints in italic and is marked on the PDF, so it can't be mistaken for
-          the official time.
-        </p>
-      </>
-    ),
-  },
-  {
-    id: 'download',
-    target: 'download',
-    title: 'Download your PDF',
-    body: (
-      <p>
-        Landscape A4, with the date, time, course code, title and exam mode. Print it, or keep it on
-        your phone.
-      </p>
-    ),
-  },
-  {
-    id: 'done',
-    title: "That's it",
-    body: (
-      <>
-        <p>
-          Open this tour again with the <strong>?</strong> button at the top of the page.
-        </p>
-        <p className="text-muted-foreground">
-          Your registration is read and thrown away, never stored. Your ticks and edits stay in this
-          browser.
-        </p>
-      </>
-    ),
-  },
-]
+/** What a Mac calls the print shortcut, and what everything else does. */
+function printShortcut(): string {
+  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘P' : 'Ctrl+P'
+}
+
+/**
+ * How to search, said with a course that is on the timetable now.
+ *
+ * The example used to be typed in here, and the course typed in stopped being
+ * examined the semester after. With no timetable loaded there is no honest
+ * example to give, so the sentence goes without one.
+ */
+function searchHint(example: CourseOption | null): ReactNode {
+  if (!example) {
+    return <>Type a course code or part of a course title.</>
+  }
+  const word = exampleTitleWord(example)
+  return (
+    <>
+      Type a course code like <strong>{example.courseCode}</strong>
+      {word && (
+        <>
+          , or part of a title like <strong>{word}</strong>
+        </>
+      )}
+      .
+    </>
+  )
+}
+
+function stepsFor(example: CourseOption | null): Step[] {
+  return [
+    {
+      id: 'welcome',
+      title: 'Make your exam timetable',
+      body: (
+        <>
+          <p>There are three steps:</p>
+          <Cases>
+            <li>Add the courses you're sitting.</li>
+            <li>Check the date and time of each paper.</li>
+            <li>Download them as a PDF to print.</li>
+          </Cases>
+          <p className="text-muted-foreground text-note">
+            This tour takes about a minute. Press Esc to leave it.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'registration',
+      target: 'registration',
+      title: 'Upload your registration',
+      body: (
+        <>
+          <p>
+            Download your <strong>Proof of Registration</strong> from the student portal. It's a
+            PDF.
+          </p>
+          <p>
+            Drop it on this box, or click the box to choose the file. Every course listed on it
+            gets ticked for you.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'courses',
+      target: 'courses',
+      title: 'No registration? Find your courses here',
+      body: (
+        <>
+          <p>{searchHint(example)} Then tick every course you're sitting.</p>
+          <p className="text-muted-foreground text-note">
+            Each course you tick moves to the top of the list. They're still ticked if you close
+            the page and come back.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'schedule',
+      target: 'schedule',
+      title: 'Your exam timetable',
+      body: (
+        <>
+          <p>Every paper you're sitting, soonest first, with its date, time and exam mode.</p>
+          <p>
+            Anything you need to sort out, like a clash or a course that's examined twice, is
+            listed above the papers.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'corrections',
+      target: 'corrections',
+      title: "Fix anything that's wrong",
+      body: (
+        <>
+          <p>The timetable isn't always right for you. Fix it here:</p>
+          <Cases>
+            <li>
+              <strong>Course you're not sitting?</strong> Click the X on its row.
+            </li>
+            <li>
+              <strong>Course missing?</strong> Tick it in the course list.
+            </li>
+            <li>
+              <strong>Paper was moved?</strong> Click the pencil on its row to change the date and
+              time.
+            </li>
+            <li>
+              <strong>Two dates on one course?</strong> It's examined twice. Pick the sitting
+              you're going to.
+            </li>
+          </Cases>
+          <p className="text-muted-foreground text-note">
+            Anything you change prints in italic and is marked on the PDF, so it can't be mistaken
+            for the official time.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'programme',
+      target: 'programme',
+      title: 'Check the top of your PDF',
+      body: (
+        <>
+          <p>
+            Your school, programme and level are printed here. Uploading a registration fills them
+            in, and you can change any of them.
+          </p>
+          <p>The portal cuts long programme names short, so you might see:</p>
+          <p className="text-muted-foreground">Bachelor of Science</p>
+          <p>
+            Finish it yourself: <strong>Bachelor of Science (Mathematical Science)</strong>.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'download',
+      target: 'download',
+      title: 'Download your PDF',
+      body: (
+        <>
+          <p>
+            <strong>Open in a new tab</strong> shows it in your browser, where you can check it and
+            print it. {printShortcut()} does the same. It's only on a computer.
+          </p>
+          <p>
+            <strong>Download PDF</strong> saves it. It's landscape A4, with the date, time, course
+            code, title and exam mode of each paper.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'done',
+      title: "That's it",
+      body: (
+        <>
+          <p>
+            Open this tour again with the <strong>?</strong> button at the top of the page.
+          </p>
+          <p className="text-muted-foreground text-note">
+            Your registration is read and thrown away, never stored. Your ticks and edits stay in
+            this browser.
+          </p>
+        </>
+      ),
+    },
+  ]
+}
 
 /** Room left for the sticky header when scrolling a step's target into view. */
 const HEADER_INSET = 76
@@ -324,16 +357,32 @@ function place(
  * settled once, in a state initialiser, rather than resynchronised by an
  * effect that would renumber the steps under whoever is reading them.
  */
-export function Tour({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <Walkthrough onClose={onClose} /> : null
+export function Tour({
+  open,
+  onClose,
+  example,
+}: {
+  open: boolean
+  onClose: () => void
+  /** A course on the loaded timetable, for the search step's example. */
+  example: CourseOption | null
+}) {
+  return open ? <Walkthrough onClose={onClose} example={example} /> : null
 }
 
-function Walkthrough({ onClose }: { onClose: () => void }) {
+function Walkthrough({
+  onClose,
+  example,
+}: {
+  onClose: () => void
+  example: CourseOption | null
+}) {
   // Settled at mount. Ticking a course while the tour is open brings the
   // schedule steps into existence, and growing "3 of 6" into "3 of 9"
-  // mid-sentence is worse than not mentioning them until the next run.
+  // mid-sentence is worse than not mentioning them until the next run. The
+  // example is settled with them, so the step does not change under the reader.
   const [steps] = useState(() =>
-    STEPS.filter((candidate) => !candidate.target || isVisible(find(candidate.target))),
+    stepsFor(example).filter((candidate) => !candidate.target || isVisible(find(candidate.target))),
   )
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
@@ -468,7 +517,7 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
             path above is not doing the dimming as well.
           */}
           <div
-            className="ring-primary/60 pointer-events-none absolute rounded-xl ring-2"
+            className="ring-primary pointer-events-none absolute rounded-lg ring-2"
             style={{
               top: hole.top,
               left: hole.left,
@@ -492,7 +541,9 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
         aria-labelledby="tour-title"
         tabIndex={-1}
         className={cn(
-          'bg-popover text-popover-foreground animate-in fade-in-0 zoom-in-95 pointer-events-auto absolute flex flex-col gap-3 rounded-xl border p-5 shadow-2xl outline-none duration-200',
+          // A white card edged with the page's quiet rule. The scrim already
+          // sets it apart, so it casts no shadow.
+          'bg-popover text-popover-foreground border-rule animate-in fade-in-0 pointer-events-auto absolute flex flex-col gap-3 rounded-lg border p-5 outline-none duration-150',
           // Until the card has been measured its position is a guess, and a
           // guess that moves on the next frame reads as a flinch.
           card ? 'opacity-100' : 'opacity-0',
@@ -506,7 +557,7 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
         {position.arrow !== null && (
           <span
             aria-hidden
-            className="bg-popover absolute size-3 border-t border-l"
+            className="bg-popover border-rule absolute size-3 border-t border-l"
             style={
               position.below
                 ? { top: -7, left: position.arrow - 6, transform: 'rotate(45deg)' }
@@ -517,8 +568,8 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-              {index + 1} of {steps.length}
+            <p className="text-muted-foreground text-note figures">
+              Step {index + 1} of {steps.length}
             </p>
             {/*
               Up here rather than in the footer, which now has three buttons in
@@ -530,7 +581,7 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
                   key={dot.id}
                   className={cn(
                     'size-1.5 rounded-full transition-colors',
-                    at === index ? 'bg-primary' : at < index ? 'bg-primary/40' : 'bg-border',
+                    at === index ? 'bg-primary' : at < index ? 'bg-primary/40' : 'bg-rule',
                   )}
                 />
               ))}
@@ -539,17 +590,17 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
           <button
             onClick={onClose}
             aria-label="Close the tour"
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mt-1 -mr-1 rounded p-1 transition-colors outline-none focus-visible:ring-[3px]"
+            className="text-muted-foreground hover:text-foreground -mt-1 -mr-1 rounded-sm p-1 transition-colors"
           >
             <X className="size-4" />
           </button>
         </div>
 
         <div className="flex flex-col gap-2">
-          <h2 id="tour-title" className="leading-snug font-semibold tracking-tight">
+          <h2 id="tour-title" className="text-lead font-bold">
             {step.title}
           </h2>
-          <div className="flex flex-col gap-2 text-sm leading-relaxed">{step.body}</div>
+          <div className="flex flex-col gap-2 leading-normal">{step.body}</div>
         </div>
 
         <div className="mt-1 flex items-center justify-between gap-2">
@@ -568,22 +619,11 @@ function Walkthrough({ onClose }: { onClose: () => void }) {
           <div className="flex items-center gap-1.5">
             {index > 0 && (
               <Button variant="ghost" size="sm" onClick={back}>
-                <ArrowLeft />
                 Back
               </Button>
             )}
             <Button size="sm" onClick={next}>
-              {last ? (
-                <>
-                  <Check />
-                  Done
-                </>
-              ) : (
-                <>
-                  Next
-                  <ArrowRight />
-                </>
-              )}
+              {last ? 'Done' : 'Next'}
             </Button>
           </div>
         </div>

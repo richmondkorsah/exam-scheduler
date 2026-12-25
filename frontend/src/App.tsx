@@ -1,22 +1,27 @@
-import { AlertTriangle, CircleHelp, GraduationCap, Moon, Sun } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CircleHelp, Moon, Sun } from 'lucide-react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 
 import { CoursePicker } from '@/components/CoursePicker'
+import { PdfStep } from '@/components/PdfStep'
 import { SchedulePanel } from '@/components/SchedulePanel'
+import { Step, type StepState } from '@/components/Step'
 import { Tour } from '@/components/Tour'
 import { UploadPanel } from '@/components/UploadPanel'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import {
   downloadFile,
   fetchCourses,
   fetchPreview,
+  fetchTimetableInfo,
   generateSchedule,
+  openSchedulePreview,
   uploadRegistration,
 } from '@/api'
-import { codeKey } from '@/lib/schedule'
+import { findIssues, issueCount } from '@/lib/paper'
+import { codeKey, exampleCourse, formatDateRange, periodLine } from '@/lib/schedule'
 import { useTour } from '@/lib/tour'
+import { cn } from '@/lib/utils'
 import type {
   CourseOption,
   RegistrationSchedule,
@@ -24,14 +29,26 @@ import type {
   SchedulePreview,
   ScheduledExam,
   SittingOverride,
+  TimetableInfo,
 } from '@/types'
 
 /** Selections survive a refresh -- nobody wants to re-tick eight courses. */
 const SELECTION_KEY = 'exam-scheduler.selected-courses'
 const SITTINGS_KEY = 'exam-scheduler.chosen-sittings'
 const OVERRIDES_KEY = 'exam-scheduler.moved-sittings'
-const HEADER_KEY = 'exam-scheduler.letterhead'
+/**
+ * The heading printed on the PDF, as three separate lines the student can see
+ * and change in step 3.
+ */
+const SCHOOL_KEY = 'exam-scheduler.school'
 const PROGRAMME_KEY = 'exam-scheduler.programme'
+const LEVEL_KEY = 'exam-scheduler.level'
+/**
+ * Where older versions kept the last registration's heading, out of sight. It
+ * put that registration's level and programme on every PDF afterwards, so it
+ * is thrown away rather than carried over.
+ */
+const OLD_HEADER_KEY = 'exam-scheduler.letterhead'
 const THEME_KEY = 'exam-scheduler.theme'
 
 /** Ticking six courses in a row should cost one preview request, not six. */
@@ -40,8 +57,8 @@ const PREVIEW_DEBOUNCE_MS = 250
 function loadSelection(): Set<string> {
   try {
     const stored = localStorage.getItem(SELECTION_KEY)
-    // Normalised on the way in: selections stored before the two pickers had to
-    // agree were kept in whatever spelling the timetable used.
+    // Normalised on the way in: older versions of the page stored selections in
+    // whatever spelling the timetable used.
     return new Set<string>((stored ? JSON.parse(stored) : []).map(codeKey))
   } catch {
     return new Set<string>()
@@ -73,21 +90,9 @@ function loadOverrides(): Record<number, SittingOverride> {
   }
 }
 
-/**
- * The letterhead from the last registration read on this browser.
- *
- * Kept with the rest of the student's state rather than in memory alone: the
- * ticks survive a refresh, and a schedule that quietly lost its heading because
- * the page was reloaded is the sort of difference nobody notices until the PDF
- * is printed.
- */
-function loadHeader(): ScheduleHeader | null {
-  try {
-    const stored = localStorage.getItem(HEADER_KEY)
-    return stored ? (JSON.parse(stored) as ScheduleHeader) : null
-  } catch {
-    return null
-  }
+function loadLevel(): number {
+  const stored = Number(localStorage.getItem(LEVEL_KEY))
+  return Number.isInteger(stored) && stored > 0 ? stored : 0
 }
 
 function loadTheme(): 'light' | 'dark' {
@@ -98,17 +103,22 @@ function loadTheme(): 'light' | 'dark' {
 
 function App() {
   const [courses, setCourses] = useState<CourseOption[]>([])
+  // Which timetable this is and the days it covers. Only the heading and the
+  // upload limit depend on it, so a failure here costs those and nothing else.
+  const [info, setInfo] = useState<TimetableInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  // What the student's own registration said, once they have uploaded one. The
-  // header rides along on the download so the PDF keeps its letterhead after
-  // they choose a sitting or correct a date.
-  const [header, setHeader] = useState<ScheduleHeader | null>(loadHeader)
-  // The programme printed on the schedule. Typed rather than looked up: the
-  // portal truncates it to its column width ("BACHELOR OF SCIENCE (MATHEMATICAL
-  // SCI"), and only the student knows how it finishes.
+  // The heading printed on the PDF. Filled in from a registration when one is
+  // read, and always on screen in step 3 to be checked or changed. The programme
+  // in particular: the portal cuts it to its column width ("BACHELOR OF SCIENCE
+  // (MATHEMATICAL SCI"), and only the student knows how it finishes.
+  const [school, setSchool] = useState(() => localStorage.getItem(SCHOOL_KEY) ?? '')
   const [programme, setProgramme] = useState(() => localStorage.getItem(PROGRAMME_KEY) ?? '')
+  const [level, setLevel] = useState(loadLevel)
+  // On a phone, the course list folds away once there are courses, so the
+  // timetable is near the top. This opens it again.
+  const [editingCourses, setEditingCourses] = useState(false)
 
   const [selected, setSelected] = useState<Set<string>>(loadSelection)
   const [sittings, setSittings] = useState<Record<string, number>>(loadSittings)
@@ -116,6 +126,7 @@ function App() {
   const [query, setQuery] = useState('')
 
   const [generating, setGenerating] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
 
   const [preview, setPreview] = useState<SchedulePreview | null>(null)
@@ -135,13 +146,14 @@ function App() {
   const applyCourses = useCallback((loaded: CourseOption[]) => {
     setCourses(loaded)
     setLoadError(null)
-    // Drop selections that a newly uploaded timetable no longer contains.
+    // Drop selections the timetable no longer contains, e.g. after a reissue.
     const available = new Set(loaded.map((course) => codeKey(course.courseCode)))
     setSelected((current) => new Set([...current].filter((code) => available.has(code))))
-    // Sitting ids belong to the rows of one upload, so a new timetable makes
-    // every stored choice and correction meaningless rather than merely stale.
-    setSittings({})
-    setOverrides({})
+    // Chosen sittings and corrections are kept. A sitting's id comes from its
+    // course, date and time, not from its row, so a stored id still names the
+    // same sitting after a reload or a re-exported timetable. When a reissue
+    // moves a paper, the old id matches nothing and the server ignores it, so
+    // the course shows all its sittings again and nothing lands on the wrong one.
   }, [])
 
   const failLoad = useCallback((e: unknown) => {
@@ -150,6 +162,7 @@ function App() {
 
   /** Re-reads the course list, for the retry button. */
   const loadCourses = useCallback(async () => {
+    fetchTimetableInfo().then(setInfo, () => setInfo(null))
     try {
       applyCourses(await fetchCourses())
       setTimetableVersion((version) => version + 1)
@@ -164,6 +177,14 @@ function App() {
   // the promise callbacks, never synchronously as the component mounts.
   useEffect(() => {
     let active = true
+    fetchTimetableInfo()
+      .then((loaded) => {
+        if (active) setInfo(loaded)
+      })
+      .catch(() => {
+        // The page works without it: the heading loses its dates and the
+        // upload is checked by the server alone.
+      })
     fetchCourses()
       .then((loaded) => {
         if (active) applyCourses(loaded)
@@ -192,16 +213,11 @@ function App() {
   }, [overrides])
 
   useEffect(() => {
+    localStorage.setItem(SCHOOL_KEY, school)
     localStorage.setItem(PROGRAMME_KEY, programme)
-  }, [programme])
-
-  useEffect(() => {
-    if (header) {
-      localStorage.setItem(HEADER_KEY, JSON.stringify(header))
-    } else {
-      localStorage.removeItem(HEADER_KEY)
-    }
-  }, [header])
+    localStorage.setItem(LEVEL_KEY, String(level))
+    localStorage.removeItem(OLD_HEADER_KEY)
+  }, [school, programme, level])
 
   // A sorted string, not the Set itself: re-running the effect should depend on
   // which courses are ticked, not on the Set being rebuilt.
@@ -263,8 +279,8 @@ function App() {
   const hasTimetable = courses.length > 0
   // Held back until there is something to point at. The course list has to
   // have arrived, and where a selection was restored from a previous visit the
-  // first preview does too: the stat cards, the schedule and its editable rows
-  // are three of the tour's steps, and it drops the steps it cannot see.
+  // first preview does too: the timetable, its editable rows and its download
+  // buttons are three of the tour's steps, and it drops the steps it cannot see.
   const tour = useTour(
     !loading &&
       !loadError &&
@@ -272,29 +288,31 @@ function App() {
       (!hasSelection || preview !== null || previewError !== null),
   )
 
-  const toggle = useCallback((courseCode: string) => {
-    setSelected((current) => {
-      const next = new Set(current)
+  const toggle = useCallback(
+    (courseCode: string) => {
+      const next = new Set(selected)
       const key = codeKey(courseCode)
       if (!next.delete(key)) {
         next.add(key)
       }
-      return next
-    })
-  }, [])
+      setSelected(next)
+    },
+    [selected],
+  )
 
   /**
-   * Takes the courses a registration lists, and keeps its letterhead.
+   * Takes the courses a registration lists, and its school, programme and level.
    *
-   * The selection is replaced rather than added to: the registration is the
-   * authority on what the student sits, so whatever was ticked before it is
-   * not a second opinion worth merging.
+   * All of it replaces what was there rather than adding to it: a new
+   * registration is a new student, or the same one a year on. Keeping a
+   * programme typed for an earlier one is how one student's heading ended up on
+   * another's PDF.
    */
   const applyRegistration = useCallback((result: RegistrationSchedule) => {
-    setHeader(result.header)
-    // Offered as a starting point, not imposed: what the portal printed is
-    // usually right and always cut short, so it is put in the box to be finished.
-    setProgramme((current) => (current.trim() === '' ? result.header.programme : current))
+    const { college, school: schoolName, programme: printed, level: read } = result.header
+    setSchool([college, schoolName].filter((line) => line && line.trim() !== '').join(', '))
+    setProgramme(printed ?? '')
+    setLevel(read > 0 ? read : 0)
     // Empty keys are dropped rather than selected: a course the document listed
     // without a readable code is not a course anyone can be shown a date for.
     setSelected(
@@ -304,9 +322,10 @@ function App() {
     setOverrides({})
   }, [])
 
-  const addCourse = useCallback((courseCode: string) => {
-    setSelected((current) => new Set(current).add(codeKey(courseCode)))
-  }, [])
+  const addCourse = useCallback(
+    (courseCode: string) => setSelected(new Set(selected).add(codeKey(courseCode))),
+    [selected],
+  )
 
   /** Puts a course's sittings back to undecided. */
   const clearSitting = useCallback((courseCode: string) => {
@@ -319,15 +338,12 @@ function App() {
 
   const removeCourse = useCallback(
     (courseCode: string) => {
-      const key = codeKey(courseCode)
-      setSelected((current) => {
-        const next = new Set(current)
-        next.delete(key)
-        return next
-      })
+      const next = new Set(selected)
+      next.delete(codeKey(courseCode))
+      setSelected(next)
       clearSitting(courseCode)
     },
-    [clearSitting],
+    [selected, clearSitting],
   )
 
   /** Settles a twice-examined course on the sitting the student pointed at. */
@@ -368,165 +384,289 @@ function App() {
     }
   }
 
+  // The semester comes from the timetable, never from a registration, which
+  // may be last year's.
+  const period = info ? periodLine(info.title, info.provisional) : ''
+
   /**
-   * The letterhead as it will be printed: whatever the registration supplied,
-   * with the typed programme over the top.
-   *
-   * Null only when there is neither, in which case the PDF is printed with no
-   * institution block at all -- there is then nothing true to put in one.
+   * The heading exactly as step 3 shows it. The university is left blank for
+   * the server to fill in, since it's the server's name for whose timetable
+   * this is.
    */
-  const letterhead: ScheduleHeader | null = (() => {
-    const typed = programme.trim()
-    if (!header && typed === '') {
-      return null
+  const letterhead: ScheduleHeader = {
+    university: '',
+    college: '',
+    school: school.trim(),
+    programme: programme.trim(),
+    period,
+    level,
+  }
+
+  // A real course from this timetable for the "e.g." in search boxes and the
+  // tour, so the examples can't name a course that isn't on it.
+  const example = useMemo(() => exampleCourse(courses, selected), [courses, selected])
+
+  /**
+   * Opens the PDF in a new tab, where the browser's viewer shows it as it will
+   * print, with its own print and save buttons.
+   */
+  async function showPreview() {
+    setPreviewing(true)
+    setGenerateError(null)
+    try {
+      await openSchedulePreview(() =>
+        generateSchedule([...selected], chosenSittings, movedSittings, letterhead),
+      )
+    } catch (e) {
+      setGenerateError(e instanceof Error ? e.message : 'Could not build your schedule.')
+    } finally {
+      setPreviewing(false)
     }
-    const base: ScheduleHeader = header ?? {
-      university: '',
-      college: '',
-      school: '',
-      programme: '',
-      period: '',
-      level: 0,
-    }
-    return typed === '' ? base : { ...base, programme: typed }
-  })()
+  }
+
+  const canPreview = hasSelection && !previewError && (preview?.exams.length ?? 0) > 0
+
+  // Ctrl+P (Cmd+P on a Mac) opens the PDF rather than printing this page,
+  // because the PDF is the copy worth printing. With nothing to put in it,
+  // the browser prints the page as usual.
+  const onPrintShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+    if (event.key.toLowerCase() !== 'p' || !canPreview) return
+    event.preventDefault()
+    if (!previewing) void showPreview()
+  })
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onPrintShortcut(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
+
+  const ready = !loading && !loadError && hasTimetable
+
+  const coursesFolded = hasSelection && !editingCourses
+  const issues = hasSelection && preview ? issueCount(findIssues(preview.exams)) : 0
+  const pdfState: StepState = canPreview && issues === 0 ? 'current' : 'waiting'
 
   return (
     <div className="min-h-svh">
-      <header className="bg-background/80 sticky top-0 z-10 border-b backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6">
-          <div className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-lg">
-            <GraduationCap className="size-5" />
+      {/*
+        The first Tab on the page. Without it a keyboard reaches the timetable
+        only after the header and the whole of step 1.
+      */}
+      <a
+        href="#schedule-heading"
+        onClick={(event) => {
+          event.preventDefault()
+          const heading = document.getElementById('schedule-heading')
+          heading?.focus()
+          heading?.scrollIntoView({ block: 'start' })
+        }}
+        className="bg-primary text-primary-foreground sr-only z-30 rounded-md px-4 py-2 font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to your timetable
+      </a>
+      <header className="bg-card sticky top-0 z-20 border-b print:hidden">
+        <div className="mx-auto flex min-h-14 max-w-[84rem] items-center gap-3 px-4 py-2 sm:px-6">
+          <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+            <h1 className="text-[1.0625rem] font-semibold">Exam Scheduler</h1>
+            {info && (
+              <p className="text-muted-foreground text-note figures">
+                {info.title}
+                {/* The dates are on the timetable too; a phone header has no room for both. */}
+                {info.firstDate && info.lastDate && (
+                  <span className="hidden sm:inline">
+                    , {formatDateRange(info.firstDate, info.lastDate)}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-base leading-tight font-semibold tracking-tight">Exam Scheduler</h1>
-            <p className="text-muted-foreground text-xs leading-tight">
-              Your exam dates and times, as a PDF you can print.
-            </p>
+          {info?.provisional && (
+            <Badge variant="warning" title="This timetable is provisional, so dates can still change.">
+              {/* One flex item, or the badge's gap opens up before the comma. */}
+              <span>
+                Provisional<span className="hidden sm:inline">, dates may change</span>
+              </span>
+            </Badge>
+          )}
+          <div className="-mr-2 flex">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Show me around"
+              title="Show me around"
+              onClick={tour.start}
+            >
+              <CircleHelp className="size-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            >
+              {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Show me around"
-            title="Show me around"
-            onClick={tour.start}
-          >
-            <CircleHelp className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          >
-            {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-[1400px] flex-col gap-4 px-4 py-5 sm:px-6">
-        <UploadPanel
-          title="Your registration"
-          hint="from the student portal"
-          forceOpen={false}
-          intro="Get your Proof of Registration from the student portal and drop it here."
-          busyLabel="Reading your registration…"
-          upload={uploadRegistration}
-          anchor="registration"
-          onUploaded={applyRegistration}
-          summarise={(result) => (
-            <>
-              Read <strong>{result.courses.length}</strong> registered course
-              {result.courses.length === 1 ? '' : 's'}
-              {result.header.level > 0 && <> · Level {result.header.level}</>}
-              {result.header.period && <> · {result.header.period}</>}.
-            </>
+      {!ready ? (
+        <main className="mx-auto max-w-[84rem] px-4 py-8 sm:px-6">
+          {loading && <p className="text-muted-foreground">Loading the timetable…</p>}
+
+          {loadError && (
+            <p className="text-destructive flex flex-wrap items-center gap-x-2" role="alert">
+              <AlertTriangle className="size-4 shrink-0" />
+              {loadError}
+              <Button
+                variant="link"
+                size="sm"
+                className="px-1"
+                onClick={() => {
+                  setLoading(true)
+                  void loadCourses()
+                }}
+              >
+                Try again
+              </Button>
+            </p>
           )}
-        />
 
+          {/*
+            Nothing to pick from now means the server started without its
+            timetable, which is an operator's problem and not something a
+            student can fix by uploading anything. Say so plainly instead of
+            showing an empty page.
+          */}
+          {!loading && !loadError && !hasTimetable && (
+            <p className="text-muted-foreground flex items-center gap-2" role="status">
+              <AlertTriangle className="size-4 shrink-0" />
+              No timetable is loaded on the server. Nothing can be scheduled until there is one.
+            </p>
+          )}
+        </main>
+      ) : (
+        <main className="mx-auto max-w-[84rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-5">
+          <p className="text-muted-foreground mb-4 max-w-[72ch] print:hidden">
+            Pick out your papers from the exam timetable, check them, then download them as a PDF
+            you can print.
+          </p>
 
-        <Card className="px-5 py-4" data-tour="programme">
-          <label className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <span className="text-sm font-medium whitespace-nowrap">Programme</span>
-            <Input
-              value={programme}
-              onChange={(event) => setProgramme(event.target.value)}
-              placeholder="e.g. BSc Computer Science"
-              aria-label="Programme name, printed on your schedule"
-              className="sm:max-w-sm"
-            />
-            <span className="text-muted-foreground text-xs">
-              Printed on your schedule. The portal cuts it short, so finish it here.
-            </span>
-          </label>
-        </Card>
-
-        {loading && <p className="text-muted-foreground py-10 text-center text-sm">Loading courses…</p>}
-
-        {loadError && (
-          <p className="text-destructive flex items-center gap-2 text-sm" role="alert">
-            <AlertTriangle className="size-4 shrink-0" />
-            {loadError}
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() => {
-                setLoading(true)
-                void loadCourses()
-              }}
+          <div className="grid gap-4 lg:grid-cols-[23rem_minmax(0,1fr)] lg:items-start lg:gap-5">
+            <Step
+              number={1}
+              title="Add your courses"
+              id="courses-heading"
+              state={hasSelection ? 'done' : 'current'}
+              status={hasSelection ? `${selected.size} added` : undefined}
+              className={cn(
+                'flex flex-col print:hidden',
+                'lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100svh-5.5rem)]',
+              )}
             >
-              Try again
-            </Button>
-          </p>
-        )}
+              {/*
+                On a phone, once there are courses, the way to add them folds
+                away to a line saying which, so the timetable is the next thing
+                on screen rather than a long list of every course.
+              */}
+              {coursesFolded && (
+                <div className="flex flex-col items-start gap-3 px-4 pb-4 sm:px-5 lg:hidden">
+                  <p className="code text-muted-foreground text-[0.9375rem] leading-relaxed">
+                    {[...selected].sort().join(', ')}
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => setEditingCourses(true)}>
+                    Add or remove courses
+                  </Button>
+                </div>
+              )}
+              <div
+                className={cn(
+                  'flex min-h-0 flex-col gap-5 px-4 pb-4 sm:px-5 lg:flex-1',
+                  coursesFolded && 'hidden lg:flex',
+                )}
+              >
+                <UploadPanel
+                  title="Upload your registration"
+                  hint="Your Proof of Registration from the student portal, as a PDF. Every course on it is added for you."
+                  busyLabel="Reading your registration…"
+                  upload={(file) => uploadRegistration(file, info?.uploadLimitBytes)}
+                  anchor="registration"
+                  onUploaded={applyRegistration}
+                  summarise={(result) => registrationSummary(result)}
+                />
 
-        {/*
-          Nothing to pick from now means the server started without its
-          timetable, which is an operator's problem and not something a student
-          can fix by uploading anything. Say so plainly instead of showing an
-          empty page.
-        */}
-        {!loading && !loadError && !hasTimetable && (
-          <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-            <AlertTriangle className="size-4 shrink-0" />
-            No timetable is loaded on the server. Nothing can be scheduled until there is one.
-          </p>
-        )}
+                <CoursePicker
+                  courses={courses}
+                  selected={selected}
+                  query={query}
+                  onQueryChange={setQuery}
+                  onToggle={toggle}
+                  onClear={() => setSelected(new Set())}
+                  example={example}
+                />
+              </div>
+            </Step>
 
-        {!loading && !loadError && hasTimetable && (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-            <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-[4.5rem]">
-              <CoursePicker
+            <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+              <SchedulePanel
+                empty={!hasSelection}
+                preview={preview}
+                loading={previewLoading}
+                error={previewError}
+                example={example}
                 courses={courses}
-                selected={selected}
-                query={query}
-                onQueryChange={setQuery}
-                onToggle={toggle}
-                onClear={() => setSelected(new Set())}
+                onAddCourse={addCourse}
+                onRemoveCourse={removeCourse}
+                onChooseSitting={chooseSitting}
+                onClearSitting={clearSitting}
+                onMoveSitting={moveSitting}
+                onRestoreSitting={restoreSitting}
+              />
+
+              <PdfStep
+                state={pdfState}
+                info={info}
+                exams={hasSelection && !previewError ? (preview?.exams ?? []) : []}
+                issues={issues}
+                school={school}
+                onSchoolChange={setSchool}
+                programme={programme}
+                onProgrammeChange={setProgramme}
+                level={level}
+                onLevelChange={setLevel}
+                period={period}
+                generating={generating}
+                previewing={previewing}
+                generateError={generateError}
+                onGenerate={() => void generate()}
+                onPreview={() => void showPreview()}
               />
             </div>
-
-            <SchedulePanel
-              preview={hasSelection ? preview : null}
-              loading={hasSelection && previewLoading}
-              error={hasSelection ? previewError : null}
-              generating={generating}
-              generateError={generateError}
-              onGenerate={() => void generate()}
-              courses={courses}
-              onAddCourse={addCourse}
-              onRemoveCourse={removeCourse}
-              onChooseSitting={chooseSitting}
-              onClearSitting={clearSitting}
-              onMoveSitting={moveSitting}
-              onRestoreSitting={restoreSitting}
-            />
           </div>
-        )}
-      </main>
+        </main>
+      )}
 
-      <Tour open={tour.open} onClose={tour.close} />
+      <Tour open={tour.open} onClose={tour.close} example={example} />
     </div>
+  )
+}
+
+/**
+ * What was read from a registration, as a sentence: "Read 6 courses from your
+ * registration for level 300, first semester, 2025/2026."
+ */
+function registrationSummary(result: RegistrationSchedule) {
+  const count = result.courses.length
+  const { level, period } = result.header
+  return (
+    <>
+      Read <strong>{count}</strong> course{count === 1 ? '' : 's'} from your registration
+      {level > 0 && <> for level {level}</>}
+      {period && <>, {period.toLowerCase()}</>}.
+    </>
   )
 }
 

@@ -3,20 +3,23 @@ import type * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
+/*
+ * A short label beside a code or a date: "2 sittings", "Next", "Clash". The
+ * colour says what kind of thing it is, so only `warning` and `destructive`
+ * are ever loud.
+ */
 const badgeVariants = cva(
-  'inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1',
+  'inline-flex items-center rounded-sm px-1.5 py-px text-note font-medium leading-snug w-fit whitespace-nowrap shrink-0 gap-1',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground',
-        secondary: 'border-transparent bg-secondary text-secondary-foreground',
-        outline: 'text-foreground',
-        /* The two ways UG sits a paper, told apart at a glance. */
-        onsite: 'border-transparent bg-onsite-bg text-onsite',
-        online: 'border-transparent bg-online-bg text-online',
+        secondary: 'bg-secondary text-muted-foreground',
+        selected: 'bg-selected text-selected-foreground',
+        warning: 'bg-warning-soft text-warning border border-warning-line',
+        destructive: 'bg-destructive-soft text-destructive border border-destructive-line',
       },
     },
-    defaultVariants: { variant: 'default' },
+    defaultVariants: { variant: 'secondary' },
   },
 )
 

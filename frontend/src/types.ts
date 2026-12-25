@@ -22,8 +22,8 @@ import type { components } from '@/api-types'
 
 type Schemas = components['schemas']
 
+export type TimetableInfo = Schemas['TimetableInfo']
 export type CourseOption = Schemas['CourseOption']
-export type UploadSummary = Schemas['UploadSummary']
 export type ScheduledExam = Schemas['ScheduledExam']
 export type SittingOverride = Schemas['SittingOverride']
 export type SchedulePreview = Schemas['SchedulePreview']

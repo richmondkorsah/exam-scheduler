@@ -1,79 +1,94 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource-variable/ibm-plex-sans/standard-italic.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * The palette the app already had, expressed as the token names shadcn/ui
- * components read. Violet stays the accent; the neutrals are warmed very
- * slightly so large tables do not read as pure grey.
+ * The page is a desk and each step is a sheet of paper on it. One deep green
+ * for whatever you can press, have done or have picked. Red is a clash or an
+ * error and amber is a choice you still have to make; neither turns up for any
+ * other reason.
  */
 :root {
-  --radius: 0.7rem;
+  --radius: 0.5rem;
 
-  --background: oklch(0.99 0.002 285);
-  --foreground: oklch(0.18 0.012 285);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.012 285);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.012 285);
+  --background: #eef1ed;
+  --foreground: #17211c;
+  --card: #ffffff;
+  --card-foreground: #17211c;
+  --popover: #ffffff;
+  --popover-foreground: #17211c;
 
-  --primary: oklch(0.54 0.175 255);
-  --primary-foreground: oklch(0.99 0.002 285);
-  --secondary: oklch(0.96 0.005 285);
-  --secondary-foreground: oklch(0.25 0.014 285);
-  --muted: oklch(0.96 0.005 285);
-  --muted-foreground: oklch(0.5 0.014 285);
-  --accent: oklch(0.95 0.035 255);
-  --accent-foreground: oklch(0.38 0.15 255);
+  /* White on it is 6.4:1. */
+  --primary: #1a6b4f;
+  --primary-foreground: #ffffff;
+  --link: #17654a;
+  /* A ticked course, a finished step, the next paper. */
+  --selected: #e2efe8;
+  --selected-foreground: #134d38;
 
-  --destructive: oklch(0.55 0.2 27);
-  --destructive-foreground: oklch(0.99 0.002 285);
+  --secondary: #eef1ee;
+  --secondary-foreground: #17211c;
+  --muted: #f5f7f4;
+  --muted-foreground: #56625b;
+  --accent: #edf1ee;
+  --accent-foreground: #17211c;
 
-  --border: oklch(0.92 0.005 285);
-  --input: oklch(0.9 0.006 285);
-  --ring: oklch(0.54 0.175 255);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fdecea;
+  --destructive-line: #f2c3be;
 
-  /* What the tour dims the page to while it points at one panel. */
-  --tour-scrim: oklch(0.22 0.012 285 / 0.55);
+  --warning: #875400;
+  --warning-soft: #fff3d9;
+  --warning-line: #ecd08f;
 
-  /* Exam mode reads at a glance: sat in a hall, or sat online. */
-  --onsite: oklch(0.52 0.13 250);
-  --onsite-bg: oklch(0.95 0.03 250);
-  --online: oklch(0.5 0.12 165);
-  --online-bg: oklch(0.95 0.04 165);
+  --border: #d8ded9;
+  /* A field's edge, drawn to 3:1 against white. */
+  --input: #87918b;
+  --ring: #1a6b4f;
+
+  --tour-scrim: rgb(16 24 20 / 0.55);
 }
 
 .dark {
-  --background: oklch(0.16 0.008 285);
-  --foreground: oklch(0.96 0.003 285);
-  --card: oklch(0.2 0.01 285);
-  --card-foreground: oklch(0.96 0.003 285);
-  --popover: oklch(0.2 0.01 285);
-  --popover-foreground: oklch(0.96 0.003 285);
+  --background: #101512;
+  --foreground: #e4ebe7;
+  --card: #171d1a;
+  --card-foreground: #e4ebe7;
+  --popover: #1c231f;
+  --popover-foreground: #e4ebe7;
 
-  --primary: oklch(0.70 0.15 255);
-  --primary-foreground: oklch(0.17 0.02 255);
-  --secondary: oklch(0.26 0.012 285);
-  --secondary-foreground: oklch(0.96 0.003 285);
-  --muted: oklch(0.26 0.012 285);
-  --muted-foreground: oklch(0.68 0.012 285);
-  --accent: oklch(0.3 0.055 255);
-  --accent-foreground: oklch(0.88 0.09 255);
+  /* White on it is 5:1. */
+  --primary: #2f7d60;
+  --primary-foreground: #ffffff;
+  --link: #7fcfac;
+  --selected: #1b2c24;
+  --selected-foreground: #9fdcc0;
 
-  --destructive: oklch(0.68 0.17 25);
-  --destructive-foreground: oklch(0.16 0.008 285);
+  --secondary: #222a26;
+  --secondary-foreground: #e4ebe7;
+  --muted: #1c231f;
+  --muted-foreground: #9ba8a1;
+  --accent: #222a26;
+  --accent-foreground: #e4ebe7;
 
-  --border: oklch(0.29 0.012 285);
-  --input: oklch(0.33 0.014 285);
-  --ring: oklch(0.70 0.15 255);
+  --destructive: #ff8b7d;
+  --destructive-foreground: #101512;
+  --destructive-soft: #2e1a19;
+  --destructive-line: #5c2c27;
 
-  --tour-scrim: oklch(0.08 0.008 285 / 0.68);
+  --warning: #f0c25e;
+  --warning-soft: #29220f;
+  --warning-line: #574419;
 
-  --onsite: oklch(0.76 0.11 250);
-  --onsite-bg: oklch(0.3 0.05 250);
-  --online: oklch(0.76 0.11 165);
-  --online-bg: oklch(0.28 0.05 165);
+  --border: #2a332e;
+  --input: #6c7871;
+  --ring: #7fcfac;
+
+  --tour-scrim: rgb(0 0 0 / 0.7);
 }
 
 @theme inline {
@@ -85,6 +100,9 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -93,39 +111,110 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-line: var(--destructive-line);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-line: var(--warning-line);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-onsite: var(--onsite);
-  --color-onsite-bg: var(--onsite-bg);
-  --color-online: var(--online);
-  --color-online-bg: var(--online-bg);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0.3125rem;
+  --radius-md: var(--radius);
+  --radius-lg: 0.625rem;
 
-  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, Consolas, monospace;
+  /*
+   * IBM Plex Sans: built for forms and tables, with figures that line up and
+   * a 1, l and I that can't be taken for each other in a course code.
+   */
+  --font-sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+
+  --text-note: 0.8125rem;
+  --text-note--line-height: 1.4;
+}
+
+/* Figures that line up down a column: dates, times, codes. */
+@utility figures {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* A course code: firm, and its figures line up. */
+@utility code {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* A sheet on the desk: one step of the three. */
+@utility panel {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-background text-foreground;
-    font-synthesis: none;
-    text-rendering: optimizeLegibility;
+    @apply bg-background text-foreground font-sans;
+    font-size: 1rem;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* A 1100-course picker is the one place this app scrolls a lot. */
+  /*
+   * Keyboard focus is a ring with daylight between it and the thing focused,
+   * on everything. Components that draw their own can, but none may draw less.
+   */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* The course list is the one place this app scrolls a lot. */
   .scroll-slim {
     scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Printing the page itself, from the browser's menu, prints the timetable and
+ * nothing around it. Anything marked `print:hidden` drops out; the PDF from
+ * the Download button is still the better copy.
+ */
+@media print {
+  :root,
+  .dark {
+    --background: #ffffff;
+    --card: #ffffff;
+    --foreground: #000000;
+    --card-foreground: #000000;
+    --muted: #ffffff;
+    --muted-foreground: #333333;
+    --border: #999999;
+  }
+
+  body {
+    background: #ffffff;
   }
 }

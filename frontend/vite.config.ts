@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { defineConfig } from 'vite'
 
-const backend = 'http://localhost:8080'
+/**
+ * Where `npm run dev` sends API calls. The backend's own default port unless
+ * BACKEND_URL says otherwise, e.g. a second backend on another port while the
+ * first is busy: BACKEND_URL=http://localhost:18080 npm run dev
+ */
+const backend = process.env.BACKEND_URL ?? 'http://localhost:8080'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,7 +20,6 @@ export default defineConfig({
     proxy: {
       '/timetable': { target: backend, changeOrigin: true },
       '/registration': { target: backend, changeOrigin: true },
-      '/api': { target: backend, changeOrigin: true },
     },
   },
 })

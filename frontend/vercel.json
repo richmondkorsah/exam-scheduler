@@ -3,7 +3,6 @@
   "rewrites": [
     { "source": "/timetable/:path*",    "destination": "https://exam-scheduler-production-eadf.up.railway.app/timetable/:path*" },
     { "source": "/registration/:path*", "destination": "https://exam-scheduler-production-eadf.up.railway.app/registration/:path*" },
-    { "source": "/api/:path*",          "destination": "https://exam-scheduler-production-eadf.up.railway.app/api/:path*" },
     { "source": "/(.*)",                "destination": "/index.html" }
   ]
 }

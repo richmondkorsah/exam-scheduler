@@ -4,22 +4,6 @@
  */
 
 export interface paths {
-    "/timetable/upload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/timetable/preview": {
         parameters: {
             query?: never;
@@ -61,23 +45,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["upload_1"];
+        post: operations["upload"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/registration/generate": {
+    "/timetable/info": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["info"];
         put?: never;
-        post: operations["generate_1"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -100,47 +84,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        UploadSummary: {
-            fileName: string;
-            /** Format: int32 */
-            pages: number;
-            /** Format: int32 */
-            entriesParsed: number;
-            /** Format: int32 */
-            distinctCourses: number;
-            /** Format: date */
-            firstExamDate: string;
-            /** Format: date */
-            lastExamDate: string;
-            /** Format: int32 */
-            unplacedLines: number;
-            unplacedSample: string[];
-        };
         GenerateRequest: {
             courseCodes: string[];
-            sittingIds: number[];
-            overrides: components["schemas"]["SittingOverride"][];
-            header: components["schemas"]["ScheduleHeader"];
+            sittingIds?: number[];
+            overrides?: components["schemas"]["SittingOverride"][];
+            header?: components["schemas"]["ScheduleHeader"];
         };
         ScheduleHeader: {
             university: string;
@@ -156,9 +108,9 @@ export interface components {
             sittingId: number;
             /** Format: date */
             examDate?: string;
-            /** @example 14:30:00 */
+            /** Format: time-local */
             startTime?: string;
-            /** @example 14:30:00 */
+            /** Format: time-local */
             endTime?: string;
             empty?: boolean;
         };
@@ -174,9 +126,9 @@ export interface components {
             courseName: string;
             /** Format: date */
             examDate: string;
-            /** @example 14:30:00 */
+            /** Format: time-local */
             startTime: string;
-            /** @example 14:30:00 */
+            /** Format: time-local */
             endTime: string;
             session: string;
             mode: string;
@@ -190,6 +142,21 @@ export interface components {
             courses: components["schemas"]["RegisteredCourse"][];
             header: components["schemas"]["ScheduleHeader"];
             schedule: components["schemas"]["SchedulePreview"];
+        };
+        TimetableInfo: {
+            institution: string;
+            title: string;
+            provisional: boolean;
+            /** Format: date */
+            firstDate: string;
+            /** Format: date */
+            lastDate: string;
+            /** Format: int32 */
+            courses: number;
+            /** Format: int32 */
+            sittings: number;
+            /** Format: int64 */
+            uploadLimitBytes: number;
         };
         CourseOption: {
             courseCode: string;
@@ -206,33 +173,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UploadSummary"];
-                };
-            };
-        };
-    };
     preview: {
         parameters: {
             query?: never;
@@ -281,7 +221,7 @@ export interface operations {
             };
         };
     };
-    upload_1: {
+    upload: {
         parameters: {
             query?: never;
             header?: never;
@@ -308,21 +248,14 @@ export interface operations {
             };
         };
     };
-    generate_1: {
+    info: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -330,7 +263,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": string;
+                    "*/*": components["schemas"]["TimetableInfo"];
                 };
             };
         };
@@ -351,26 +284,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CourseOption"][];
-                };
-            };
-        };
-    };
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
                 };
             };
         };

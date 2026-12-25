@@ -11,9 +11,8 @@ function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        'peer border-input dark:bg-input/30 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary',
-        'size-[18px] shrink-0 rounded-[4px] border shadow-xs transition-shadow outline-none',
-        'focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-[3px]',
+        'peer border-input bg-card data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary',
+        'size-5 shrink-0 rounded-sm border-[1.5px] transition-colors',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}

@@ -1,18 +1,25 @@
 package com.richmond.examscheduler;
 
+import com.richmond.examscheduler.domain.ExamEntry;
+import com.richmond.examscheduler.domain.Timetable;
+import com.richmond.examscheduler.parser.ParseResult;
 import com.richmond.examscheduler.parser.PdfTextExtractor;
+import com.richmond.examscheduler.parser.PdfTimetableParser;
 import com.richmond.examscheduler.support.SampleTimetablePdf;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,44 +34,62 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Upload a master timetable, pick some courses, get a personal schedule back --
- * the whole path, with real PDFs at both ends.
+ * A master timetable parsed from a real PDF, some courses picked, a personal
+ * schedule back -- the whole path, with real PDFs at both ends.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-class
-TimetableEndToEndTest {
+class TimetableEndToEndTest {
 
     @Autowired
     private MockMvc mvc;
 
-    private MockMultipartFile masterTimetable;
+    /** The sample timetable, through the same parser the CSV export uses. */
+    private static ParseResult sample() throws Exception {
+        return new PdfTimetableParser().parse(SampleTimetablePdf.bytes());
+    }
 
-    @BeforeEach
-    void setUp() {
-        masterTimetable = new MockMultipartFile(
-                "file", "master-timetable.pdf", MediaType.APPLICATION_PDF_VALUE,
-                SampleTimetablePdf.bytes());
+    /** Stands in for the shipped CSV, so the assertions can name every sitting. */
+    @TestConfiguration
+    static class SampleTimetable {
+        @Bean
+        @Primary
+        Timetable sampleTimetable() throws Exception {
+            return Timetable.of(sample().entries());
+        }
     }
 
     @Test
-    @DisplayName("upload reports what it made of the timetable")
-    void uploadSummarisesTheTimetable() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable))
+    @DisplayName("the sample PDF parses completely, as the CSV export would read it")
+    void parsesTheSampleTimetable() throws Exception {
+        ParseResult result = sample();
+
+        assertEquals(7, result.entries().size());
+        // UGRC 150 is examined twice, so there is one fewer course than sitting.
+        assertEquals(6, result.entries().stream().map(ExamEntry::getCodeKey).distinct().count());
+        assertEquals(LocalDate.of(2026, 12, 14), result.entries().getFirst().getExamDate());
+        assertEquals(LocalDate.of(2026, 12, 15), result.entries().getLast().getExamDate());
+        assertEquals(List.of(), result.skippedLines(), "some lines of the sample could not be placed");
+    }
+
+    @Test
+    @DisplayName("the page is told which timetable is loaded, the days it covers and the upload limit")
+    void describesTheTimetable() throws Exception {
+        List<LocalDate> dates = sample().entries().stream().map(ExamEntry::getExamDate).sorted().toList();
+        mvc.perform(get("/timetable/info"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fileName").value("master-timetable.pdf"))
-                .andExpect(jsonPath("$.entriesParsed").value(7))
-                // UGRC 150 is examined twice, so there is one fewer course than sitting.
-                .andExpect(jsonPath("$.distinctCourses").value(6))
-                .andExpect(jsonPath("$.firstExamDate").value("2026-12-14"))
-                .andExpect(jsonPath("$.lastExamDate").value("2026-12-15"));
+                .andExpect(header().exists("ETag"))
+                .andExpect(jsonPath("$.institution").value("University of Ghana"))
+                .andExpect(jsonPath("$.title").value("2026/27 first semester"))
+                .andExpect(jsonPath("$.provisional").value(true))
+                .andExpect(jsonPath("$.firstDate").value(dates.getFirst().toString()))
+                .andExpect(jsonPath("$.lastDate").value(dates.getLast().toString()))
+                .andExpect(jsonPath("$.uploadLimitBytes").value(5 * 1024 * 1024));
     }
 
     @Test
     @DisplayName("the picker gets every course, alphabetically, with its title")
     void listsCoursesForThePicker() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         mvc.perform(get("/timetable/courses"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(6))
@@ -76,10 +101,23 @@ TimetableEndToEndTest {
     }
 
     @Test
+    @DisplayName("a returning visitor revalidates the course list instead of downloading it again")
+    void revalidatesTheCourseList() throws Exception {
+        String etag = mvc.perform(get("/timetable/courses"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-cache"))
+                .andReturn().getResponse().getHeader("ETag");
+
+        mvc.perform(get("/timetable/courses").header("If-None-Match", etag))
+                .andExpect(status().isNotModified());
+        // A different timetable must still get through.
+        mvc.perform(get("/timetable/courses").header("If-None-Match", "\"something-else\""))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("the generated PDF holds the chosen courses and nothing else")
     void generatesAPersonalSchedule() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -104,8 +142,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("the PDF carries the agreed columns, mode of writing included")
     void rendersTheAgreedColumns() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -116,14 +152,15 @@ TimetableEndToEndTest {
 
         String text = textOf(result);
 
-        for (String heading : List.of("DATE", "TIME", "COURSE", "COURSE TITLE", "MODE")) {
+        // Sentence case since the redesign: capitals for labels were shouting.
+        for (String heading : List.of("Date", "Time", "Course", "Course title", "Mode")) {
             assertTrue(text.contains(flatten(heading)), "column missing: " + heading);
         }
         // The master timetable carries no venue, so the column is not rendered.
-        assertFalse(text.contains(flatten("VENUE")), "venue column should be off the table");
+        assertFalse(text.toLowerCase().contains("venue"), "venue column should be off the table");
         // SESSION was dropped: it printed MORNING beside 7:30 AM, which is the
         // same fact twice, and the width reads better spent on the title.
-        assertFalse(text.contains(flatten("SESSION")), "session column should be off the table");
+        assertFalse(text.toLowerCase().contains("session"), "session column should be off the table");
         // The day and the date read as one cell.
         assertTrue(text.contains(flatten("Tue, 15 Dec 2026")), "day and date not joined");
         assertTrue(text.contains(flatten("Take Home")), "exam mode missing");
@@ -133,8 +170,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("the generated PDF is landscape")
     void generatesLandscapePages() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -155,8 +190,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("the preview lists the same sittings the PDF will contain")
     void previewsTheSchedule() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -180,8 +213,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("the preview names the courses the timetable has nothing for")
     void previewReportsMissingCourses() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -196,8 +227,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("previewing with nothing selected is a bad request")
     void previewRejectsEmptySelection() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -209,8 +238,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("earlier exams come first in the generated PDF")
     void ordersTheScheduleByDate() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -231,8 +258,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("a hand-typed course code still matches")
     void toleratesLooselyTypedCodes() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -247,8 +272,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("courses that are not on the timetable are called out on the PDF")
     void flagsCoursesMissingFromTheTimetable() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         MvcResult result = mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -265,8 +288,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("a course examined twice puts both sittings on the schedule until one is chosen")
     void offersBothSittingsUntilOneIsChosen() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         // Silence is not a choice. Guessing would put a date on the PDF that
         // nobody picked; showing both is what prompts the student to pick.
         mvc.perform(post("/timetable/preview")
@@ -282,8 +303,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("choosing a sitting narrows that course and leaves the others alone")
     void narrowsAChosenCourseOnly() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         String preview = mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -315,8 +334,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("the generated PDF carries the chosen sitting and not the other")
     void writesOnlyTheChosenSitting() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         String preview = mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -335,6 +352,51 @@ TimetableEndToEndTest {
         String text = textOf(result);
         assertTrue(text.contains(flatten("14 Dec 2026")), "the chosen sitting is missing");
         assertFalse(text.contains(flatten("15 Dec 2026")), "the sitting ruled out is still there");
+        assertFalse(text.contains(flatten("Two sittings are listed")), "warned about a choice already made");
+    }
+
+    @Test
+    @DisplayName("a course examined twice, with no sitting chosen, is printed with both and a warning")
+    void warnsAboutAnUnchosenSitting() throws Exception {
+        MvcResult result = mvc.perform(post("/timetable/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"courseCodes": ["UGRC 150"]}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String text = textOf(result);
+        assertTrue(text.contains(flatten("Mon, 14 Dec 2026")), "the first sitting is missing");
+        assertTrue(text.contains(flatten("Tue, 15 Dec 2026")), "the second sitting is missing");
+        assertTrue(text.contains(flatten("Two sittings are listed for UGRC 150")), "no warning");
+        // One paper, sat on one of two days: not two papers.
+        assertTrue(text.contains(flatten("1 paper, 14 Dec to 15 Dec 2026")), "summary line wrong");
+    }
+
+    @Test
+    @DisplayName("the PDF says whose schedule it is: institution, programme and level, semester")
+    void printsTheLetterhead() throws Exception {
+        MvcResult result = mvc.perform(post("/timetable/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"courseCodes": ["DCIT 204"],
+                                 "header": {"college": "College of Basic and Applied Sciences",
+                                            "school": "School of Physical and Mathematical Sciences",
+                                            "programme": "BSc Computer Science",
+                                            "period": "First Semester, 2026/2027", "level": 200}}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String text = textOf(result);
+        assertTrue(text.contains(flatten("University of Ghana")), "university missing");
+        assertTrue(text.contains(flatten(
+                "College of Basic and Applied Sciences, School of Physical and Mathematical Sciences")),
+                "college and school missing");
+        assertTrue(text.contains(flatten("BSc Computer Science, Level 200")), "programme and level missing");
+        assertTrue(text.contains(flatten("First Semester, 2026/2027")), "semester missing");
+        assertTrue(text.contains(flatten("1 paper, on 15 Dec 2026")), "summary line wrong");
     }
 
     /** The id of the UGRC 150 sitting on a given date, read out of a preview. */
@@ -348,8 +410,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("a student can move a sitting, and the schedule reorders around it")
     void movesASitting() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         String preview = mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -384,8 +444,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("a moved sitting reaches the PDF, flagged as the student's own")
     void writesAMovedSittingAsTheirs() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         String preview = mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -415,8 +473,6 @@ TimetableEndToEndTest {
     @Test
     @DisplayName("changing only the date leaves the published time alone")
     void anOverrideOnlyChangesWhatItNames() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         String preview = mvc.perform(post("/timetable/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -438,49 +494,83 @@ TimetableEndToEndTest {
     }
 
     @Test
-    @DisplayName("a re-upload replaces the previous semester rather than adding to it")
-    void reuploadReplacesTheTimetable() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
+    @DisplayName("a registration that is not a PDF is refused")
+    void rejectsNonPdfUploads() throws Exception {
+        MockMultipartFile notAPdf = new MockMultipartFile(
+                "file", "registration.docx", "application/msword", "not a pdf".getBytes());
 
-        mvc.perform(get("/timetable/courses"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(6));
+        mvc.perform(multipart("/registration/upload").file(notAPdf))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test
-    @DisplayName("a file that is not a PDF is refused")
-    void rejectsNonPdfUploads() throws Exception {
-        MockMultipartFile notAPdf = new MockMultipartFile(
-                "file", "timetable.docx", "application/msword", "not a pdf".getBytes());
+    @DisplayName("nobody can replace the timetable over HTTP")
+    void hasNoTimetableUpload() throws Exception {
+        MockMultipartFile pdf = new MockMultipartFile(
+                "file", "master-timetable.pdf", MediaType.APPLICATION_PDF_VALUE,
+                SampleTimetablePdf.bytes());
 
-        mvc.perform(multipart("/timetable/upload").file(notAPdf))
-                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(multipart("/timetable/upload").file(pdf))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("the deployed app does not publish its OpenAPI document")
+    void keepsTheApiDocumentLocal() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("a request for an absurd number of courses is refused, saying why")
+    void capsTheSelection() throws Exception {
+        String codes = java.util.stream.IntStream.range(0, 61)
+                .mapToObj(i -> "\"DCIT%03d\"".formatted(i))
+                .collect(java.util.stream.Collectors.joining(","));
+
+        mvc.perform(post("/timetable/preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"courseCodes\": [" + codes + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("That's too many courses for one schedule"));
+    }
+
+    @Test
+    @DisplayName("a letterhead line too long to print is refused")
+    void capsTheLetterhead() throws Exception {
+        mvc.perform(post("/timetable/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"courseCodes": ["DCIT 204"],
+                                 "header": {"university": "", "college": "", "school": "",
+                                            "programme": "%s", "period": "", "level": 200}}
+                                """.formatted("X".repeat(161))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail")
+                        .value("That's too long to print at the top of the schedule"));
+    }
+
+    @Test
+    @DisplayName("a malformed request gets a readable answer")
+    void explainsAnUnreadableRequest() throws Exception {
+        mvc.perform(post("/timetable/preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"courseCodes": ["DCIT 204"],
+                                 "overrides": [{"sittingId": 1, "examDate": "next tuesday"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The request could not be read."));
     }
 
     @Test
     @DisplayName("generating with no courses selected is a bad request")
     void rejectsEmptySelection() throws Exception {
-        mvc.perform(multipart("/timetable/upload").file(masterTimetable)).andExpect(status().isOk());
-
         mvc.perform(post("/timetable/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"courseCodes": []}
                                 """))
                 .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @DisplayName("every parsed row keeps its date, slot and venue")
-    void parsesSlotsFromTheRealPdfPipeline() throws Exception {
-        MvcResult result = mvc.perform(multipart("/timetable/upload").file(masterTimetable))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        int unplaced = com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.unplacedLines");
-        assertEquals(0, unplaced, "some lines of the sample timetable could not be placed");
     }
 
     /**

@@ -1,32 +1,34 @@
+# There is no database. The timetable is a CSV inside the jar, read into memory
+# at startup (TimetableCsv). With several in timetable/, the one whose exams are
+# still to come is used; point `timetable.csv` at a resource to choose by hand,
+# e.g. --timetable.csv=file:/path/to/exams.csv.
+
 spring:
   application:
     name: exam-timetable
 
-  # One file beside the app. The curriculum is parsed once from a 517-page
-  # handbook and then only read, so the write load is a single import and the
-  # read load is one student at a time -- SQLite is sized for exactly that, and
-  # `rm` on the file is the reset button.
-  #
-  # Note SQLite cannot ALTER most columns, so `ddl-auto: update` adds tables and
-  # columns but will not change or drop one. When an entity changes shape,
-  # delete the file and re-import rather than expecting a migration.
-  datasource:
-    url: jdbc:sqlite:${EXAM_SCHEDULER_DB:./data/exam-scheduler.db}?foreign_keys=on&journal_mode=WAL&busy_timeout=5000
-    driver-class-name: org.sqlite.JDBC
-
-
-  jpa:
-    database-platform: org.hibernate.community.dialect.SQLiteDialect
-    hibernate:
-      ddl-auto: update
-    open-in-view: false
-
+  # The only upload is a student's Proof of Registration: one printed web page,
+  # a few hundred KB. 5 MB leaves room for a heavy logo without letting anyone
+  # make the server hold and parse something enormous. ApiExceptionHandler's
+  # message names this limit.
   servlet:
     multipart:
-      max-file-size: 25MB
-      max-request-size: 25MB
+      max-file-size: 5MB
+      max-request-size: 5MB
 
+
+# The OpenAPI document exists to generate the frontend's types (`npm run
+# api:types`), which happens on a developer's machine. It is switched on by the
+# dev profile, which `./mvnw spring-boot:run` activates; the jar that is
+# deployed does not publish a map of its own API.
+springdoc:
+  api-docs:
+    enabled: false
 
 server:
   # Railway injects PORT at runtime; 8080 is the local default.
   port: ${PORT:8080}
+  # The course list is ~100 KB of JSON and ~17 KB gzipped. JSON is in the
+  # default MIME types; the PDF is not, and would barely shrink anyway.
+  compression:
+    enabled: true

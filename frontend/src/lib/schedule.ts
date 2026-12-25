@@ -1,4 +1,4 @@
-import type { ScheduledExam } from '@/types'
+import type { CourseOption, ScheduledExam } from '@/types'
 
 /*
  * Formatting lives here rather than in the components because the page and the
@@ -64,10 +64,10 @@ export function formatSlot(start: string | null, end: string | null): string {
 /**
  * The comparison form of a course code, mirroring TimetableTokens.codeKey.
  *
- * The two documents spell the same course differently -- the timetable writes
- * DCIT204, the handbook writes DCIT 204 -- so a selection made in one picker
- * would not show as ticked in the other. Selections are held in this form, and
- * the server normalises the same way on receipt.
+ * The same course is spelled DCIT204 on the timetable and the registration, and
+ * DCIT 204 or dcit-204 when typed by hand, so a selection made one way would not
+ * show as ticked another way. Selections are held in this form, and the server
+ * normalises the same way on receipt.
  */
 export function codeKey(code: string | undefined | null): string {
   // Tolerates a missing code rather than throwing: this is called while
@@ -76,7 +76,7 @@ export function codeKey(code: string | undefined | null): string {
   return (code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-/** Whether the paper is sat online, for colouring the mode badge. */
+/** Whether the paper is sat online, for the mark beside its exam mode. */
 export function isOnline(mode: string | null): boolean {
   return /online|sakai|remote|virtual/i.test(mode ?? '')
 }
@@ -101,4 +101,74 @@ export function relativeDay(iso: string): string {
   if (days === 0) return 'today'
   if (days === 1) return 'tomorrow'
   return `in ${days} days`
+}
+
+const WEEKDAYS_LONG = [
+  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+]
+const MONTHS_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+/** "Wednesday 3 February", for a sentence. The PDF never prints this form. */
+export function formatDateLong(iso: string): string {
+  const date = parseIsoDate(iso)
+  return `${WEEKDAYS_LONG[date.getDay()]} ${date.getDate()} ${MONTHS_LONG[date.getMonth()]}`
+}
+
+/** "23 Jan to 14 Feb 2027", or with both years when they differ. */
+export function formatDateRange(first: string, last: string): string {
+  const a = parseIsoDate(first)
+  const b = parseIsoDate(last)
+  const start =
+    a.getFullYear() === b.getFullYear()
+      ? `${a.getDate()} ${MONTHS[a.getMonth()]}`
+      : formatDateShort(first)
+  return `${start} to ${formatDateShort(last)}`
+}
+
+/**
+ * A real course code from the loaded timetable, for "e.g." text.
+ *
+ * Examples used to be typed in, and the one typed in (DCIT204) stopped being on
+ * the timetable the next semester. This takes the first ordinary course, one
+ * with a title and a single sitting, that the student has not already ticked,
+ * so it always names something a search will find.
+ */
+export function exampleCourse(courses: CourseOption[], selected?: Set<string>): CourseOption | null {
+  const ordinary = (course: CourseOption) =>
+    /^[A-Z]{4}\d{3}$/.test(course.courseCode) &&
+    !!course.courseName &&
+    course.sittings === 1 &&
+    !selected?.has(codeKey(course.courseCode))
+  return courses.find(ordinary) ?? courses[0] ?? null
+}
+
+/** Title words that would match half the timetable, so say nothing. */
+const FILLER = new Set([
+  'introduction', 'introductory', 'principles', 'fundamentals', 'general',
+  'advanced', 'elementary', 'basic', 'topics', 'studies', 'special',
+])
+
+/** One word of a course's title to search by, e.g. "biology". */
+export function exampleTitleWord(course: CourseOption | null): string {
+  const words = (course?.courseName ?? '')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word) => word.length >= 5 && !FILLER.has(word))
+  return words.sort((a, b) => b.length - a.length)[0] ?? ''
+}
+
+/**
+ * The timetable's own name for the semester, as the PDF prints it under the
+ * summary: "2026/27 First Semester, provisional timetable".
+ *
+ * Taken from the timetable on the server rather than from a registration,
+ * which may be a year old and would otherwise put last year's semester on
+ * this year's papers.
+ */
+export function periodLine(title: string, provisional: boolean): string {
+  const cased = title.replace(/\b([a-z])/g, (letter) => letter.toUpperCase())
+  return provisional ? `${cased}, provisional timetable` : cased
 }

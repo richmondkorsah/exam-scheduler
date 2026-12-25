@@ -1,89 +1,75 @@
 package com.richmond.examscheduler.service;
 
 import com.richmond.examscheduler.domain.ExamEntry;
+import com.richmond.examscheduler.domain.Timetable;
+import com.richmond.examscheduler.domain.TimetableEdition;
 import com.richmond.examscheduler.dto.CourseOption;
 import com.richmond.examscheduler.dto.GenerateRequest;
-import com.richmond.examscheduler.dto.SchedulePreview;
 import com.richmond.examscheduler.dto.ScheduledExam;
+import com.richmond.examscheduler.dto.SchedulePreview;
 import com.richmond.examscheduler.dto.SittingOverride;
-import com.richmond.examscheduler.dto.UploadSummary;
-import com.richmond.examscheduler.parser.ParseResult;
-import com.richmond.examscheduler.parser.PdfTextExtractor;
-import com.richmond.examscheduler.parser.PdfTimetableParser;
+import com.richmond.examscheduler.dto.TimetableInfo;
 import com.richmond.examscheduler.parser.TimetableTokens;
 import com.richmond.examscheduler.pdf.PersonalSchedulePdfWriter;
+import com.richmond.examscheduler.pdf.Letterhead;
 import com.richmond.examscheduler.pdf.ScheduleHeader;
-import com.richmond.examscheduler.repository.ExamEntryRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Holds the semester's timetable and answers questions about it.
- * <p>
- * One timetable at a time: uploading a new master PDF replaces whatever came before.
+ * Answers questions about the semester's timetable: what courses it has, and
+ * what a given student's selection turns into.
  */
 @Service
 public class TimetableService {
 
-    /** How many unplaced lines to hand back after an upload, as a tuning hint. */
-    private static final int UNPLACED_SAMPLE_SIZE = 15;
-
-    private final ExamEntryRepository repository;
-    private final PdfTimetableParser parser;
+    private final Timetable timetable;
     private final PersonalSchedulePdfWriter pdfWriter;
 
-    public TimetableService(ExamEntryRepository repository,
-                            PdfTimetableParser parser,
-                            PersonalSchedulePdfWriter pdfWriter) {
-        this.repository = repository;
-        this.parser = parser;
+    /** Built once: the timetable never changes while the app runs. */
+    private final List<CourseOption> courses;
+
+    public TimetableService(Timetable timetable, PersonalSchedulePdfWriter pdfWriter) {
+        this.timetable = timetable;
         this.pdfWriter = pdfWriter;
-    }
-
-    @Transactional
-    public UploadSummary replaceTimetable(String fileName, byte[] pdf) throws IOException {
-        ParseResult result = parser.parse(pdf);
-        if (result.entries().isEmpty()) {
-            throw new TimetableParseException(
-                    "No exam entries could be read from this PDF. "
-                            + "Read %d lines but placed none of them.".formatted(result.totalLines()));
-        }
-
-        repository.deleteAllInBatch();
-        repository.saveAll(result.entries());
-
-        List<LocalDate> dates = result.entries().stream().map(ExamEntry::getExamDate).sorted().toList();
-        long distinct = result.entries().stream().map(ExamEntry::getCourseCode).distinct().count();
-
-        return new UploadSummary(
-                fileName,
-                PdfTextExtractor.pageCount(pdf),
-                result.entries().size(),
-                (int) distinct,
-                dates.getFirst(),
-                dates.getLast(),
-                result.skippedLines().size(),
-                result.skippedLines().stream().limit(UNPLACED_SAMPLE_SIZE).toList());
+        this.courses = coursesOf(timetable);
     }
 
     /** Every course in the timetable, alphabetical, for the picker. */
-    @Transactional(readOnly = true)
     public List<CourseOption> listCourses() {
+        return courses;
+    }
+
+    /**
+     * The loaded timetable, described for the page.
+     * <p>
+     * The institution is the one the PDF's letterhead already prints, so the
+     * page can show the top of the PDF without spelling the name a second time.
+     */
+    public TimetableInfo describe(TimetableEdition edition, long uploadLimitBytes) {
+        return new TimetableInfo(Letterhead.UNIVERSITY, edition.title(), edition.provisional(),
+                timetable.isEmpty() ? null : timetable.firstDate(),
+                timetable.isEmpty() ? null : timetable.lastDate(),
+                timetable.courseCount(), timetable.size(), uploadLimitBytes);
+    }
+
+    /** Changes whenever the timetable does; see {@link Timetable#version()}. */
+    public String timetableVersion() {
+        return timetable.version();
+    }
+
+    private static List<CourseOption> coursesOf(Timetable timetable) {
         Map<String, CourseOption> byCode = new LinkedHashMap<>();
-        for (ExamEntry entry : repository.findAllByOrderByExamDateAscStartTimeAscCourseCodeAsc()) {
+        for (ExamEntry entry : timetable.sittings()) {
             byCode.merge(
                     entry.getCourseCode(),
                     new CourseOption(entry.getCourseCode(), entry.getCourseName(), 1),
@@ -98,13 +84,7 @@ public class TimetableService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public long entryCount() {
-        return repository.count();
-    }
-
     /** Builds the student's personal schedule PDF for the codes they picked. */
-    @Transactional(readOnly = true)
     public byte[] generatePersonalSchedule(GenerateRequest request) {
         return generatePersonalSchedule(request, request.header());
     }
@@ -115,7 +95,6 @@ public class TimetableService {
      * @param header from a Proof of Registration, or null when the student
      *               ticked courses by hand and there is nobody to name
      */
-    @Transactional(readOnly = true)
     public byte[] generatePersonalSchedule(GenerateRequest request, ScheduleHeader header) {
         Resolved resolved = resolve(request.courseCodes(), request.sittingIds());
         return pdfWriter.write(scheduled(resolved.entries(), request.overrides()),
@@ -126,7 +105,6 @@ public class TimetableService {
      * The same rows {@link #generatePersonalSchedule} would put in the PDF, as
      * data, so the page can show the student what they are about to download.
      */
-    @Transactional(readOnly = true)
     public SchedulePreview previewPersonalSchedule(GenerateRequest request) {
         Resolved resolved = resolve(request.courseCodes(), request.sittingIds());
         return new SchedulePreview(
@@ -143,9 +121,9 @@ public class TimetableService {
      * would leave the schedule -- and the "next exam" read off the top of it --
      * claiming a date that is no longer first.
      * <p>
-     * Overrides are applied here rather than to the {@link ExamEntry} rows
-     * themselves: those are managed JPA instances, and editing one would write a
-     * student's private correction into the timetable everybody else reads.
+     * Overrides are applied to the DTOs rather than to the {@link ExamEntry} rows:
+     * those are the one timetable every student shares, and are immutable so
+     * that a student's private correction cannot leak into it.
      */
     private static List<ScheduledExam> scheduled(List<ExamEntry> entries,
                                                  List<SittingOverride> overrides) {
@@ -177,8 +155,8 @@ public class TimetableService {
      * the PDF can never disagree about what a selection means.
      */
     private Resolved resolve(List<String> requestedCodes, List<Long> chosenSittings) {
-        if (repository.count() == 0) {
-            throw new TimetableParseException("No timetable has been uploaded yet.");
+        if (timetable.isEmpty()) {
+            throw new TimetableParseException("No timetable is loaded on the server.");
         }
 
         // Keyed by the match form, but remembering how the student wrote it, so a
@@ -194,7 +172,7 @@ public class TimetableService {
             throw new TimetableParseException("Select at least one course.");
         }
 
-        List<ExamEntry> entries = repository.findByCourseCodes(wanted.keySet());
+        List<ExamEntry> entries = timetable.sittingsFor(wanted.keySet());
 
         LinkedHashSet<String> found = new LinkedHashSet<>();
         entries.forEach(entry -> found.add(entry.getCodeKey()));

@@ -1,0 +1,5 @@
+# Active under `./mvnw spring-boot:run` (see the spring-boot-maven-plugin block
+# in pom.xml), never in the deployed jar.
+springdoc:
+  api-docs:
+    enabled: true

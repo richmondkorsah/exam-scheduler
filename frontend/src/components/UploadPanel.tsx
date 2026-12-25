@@ -1,49 +1,33 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, FileUp, Loader2 } from 'lucide-react'
+import { AlertTriangle, Check, FileUp, Loader2 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 
-import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 type Props<S> = {
-  /** The panel's heading, e.g. "Master timetable". */
+  /** The section's heading, e.g. "Your registration". */
   title: string
-  /** The grey note beside it, e.g. "upload once per semester". */
+  /** The line under it, saying which file and what happens to it. */
   hint: string
-  /** Forced open when the app cannot work without this document. */
-  forceOpen: boolean
-  /** Shown above the drop zone while the panel is forced open. */
-  intro?: string
   busyLabel: string
   upload: (file: File) => Promise<S>
   /** The sentence to show once it has been read. */
   summarise: (summary: S) => ReactNode
-  /** The lines the parser could not place, when the document has any. */
-  unplaced?: (summary: S) => { count: number; sample: string[] }
-  /** Anything the caller wants under the drop zone, e.g. what is already loaded. */
-  footer?: ReactNode
-  /** `data-tour` name, when the product tour has a step about this panel. */
+  /** `data-tour` name, when the product tour has a step about this section. */
   anchor?: string
   onUploaded: (summary: S) => void
 }
 
 /**
- * Admin corner: read one of the two source documents in.
- *
- * The same panel serves both. They differ only in what the parser gives back,
- * which is why the summary is the caller's to render — the drag-and-drop, the
- * busy state and the unplaced-lines report are identical either way, and having
- * one of each was how they drifted apart the last time.
+ * A drop zone for a PDF, with its busy state, its error and a summary of what
+ * was read. The summary is the caller's to render, since only the caller knows
+ * what the parser gives back.
  */
 export function UploadPanel<S>({
   title,
   hint,
-  forceOpen,
-  intro,
   busyLabel,
   upload,
   summarise,
-  unplaced,
-  footer,
   anchor,
   onUploaded,
 }: Props<S>) {
@@ -70,99 +54,64 @@ export function UploadPanel<S>({
     }
   }
 
-  const skipped = summary && unplaced ? unplaced(summary) : null
-
   return (
-    <Card className="overflow-hidden" data-tour={anchor}>
-      <details open={forceOpen} className="group">
-        <summary className="hover:bg-muted/40 flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors sm:px-5 [&::-webkit-details-marker]:hidden">
-          <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
+    <section data-tour={anchor} className="flex flex-col gap-2.5">
+      <div>
+        <h3 className="font-semibold">{title}</h3>
+        <p className="text-muted-foreground text-note mt-0.5">{hint}</p>
+      </div>
+
+      <label
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDragging(false)
+          void handleFile(event.dataTransfer.files?.[0])
+        }}
+        className={cn(
+          'has-[:focus-visible]:outline-ring text-link flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed px-3 py-3.5 text-[0.9375rem] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2',
+          dragging ? 'border-primary bg-selected' : 'border-input hover:bg-accent',
+          busy && 'text-muted-foreground pointer-events-none',
+        )}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          disabled={busy}
+          className="sr-only"
+          onChange={(event) => void handleFile(event.target.files?.[0])}
+        />
+        {busy ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            {busyLabel}
+          </>
+        ) : (
+          <>
             <FileUp className="size-4" />
-          </span>
-          {/*
-            Title over hint, not beside it. Side by side they were two competing
-            wrapping blocks on a phone: "Your registration" broke across two
-            lines while "from the student portal" broke across two more.
-          */}
-          <span className="min-w-0 flex-1">
-            <span className="block leading-tight font-medium">{title}</span>
-            <span className="text-muted-foreground block text-sm leading-tight">{hint}</span>
-          </span>
-          <ChevronDown className="text-muted-foreground size-5 shrink-0 transition-transform group-open:rotate-180" />
-        </summary>
+            Choose a PDF, or drop one here
+          </>
+        )}
+      </label>
 
-        <div className="flex flex-col gap-3 border-t px-5 py-4">
-          {forceOpen && intro && <p className="text-sm">{intro}</p>}
+      {error && (
+        <p className="text-destructive text-note flex items-start gap-2" role="alert">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      )}
 
-          <label
-            onDragOver={(event) => {
-              event.preventDefault()
-              setDragging(true)
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setDragging(false)
-              void handleFile(event.dataTransfer.files?.[0])
-            }}
-            className={cn(
-              'flex cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-dashed px-4 py-8 text-sm transition-colors',
-              dragging ? 'border-primary bg-accent' : 'hover:border-primary/50 hover:bg-accent/40',
-              busy && 'pointer-events-none opacity-60',
-            )}
-          >
-            <input
-              ref={inputRef}
-              type="file"
-              accept="application/pdf,.pdf"
-              disabled={busy}
-              className="sr-only"
-              onChange={(event) => void handleFile(event.target.files?.[0])}
-            />
-            {busy ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {busyLabel}
-              </>
-            ) : (
-              <>
-                <FileUp className="size-4" />
-                Choose a PDF, or drop one here
-              </>
-            )}
-          </label>
-
-          {footer}
-
-          {error && (
-            <p className="text-destructive flex items-center gap-2 text-sm" role="alert">
-              <AlertTriangle className="size-4 shrink-0" />
-              {error}
-            </p>
-          )}
-
-          {summary && (
-            <div className="text-sm" role="status">
-              <p className="flex items-start gap-2">
-                <CheckCircle2 className="text-online mt-0.5 size-4 shrink-0" />
-                <span>{summarise(summary)}</span>
-              </p>
-              {skipped && skipped.count > 0 && (
-                <details className="mt-2">
-                  <summary className="text-muted-foreground cursor-pointer text-xs">
-                    {skipped.count} line{skipped.count === 1 ? '' : 's'} could not be placed
-                  </summary>
-                  <ul className="scroll-slim bg-muted/40 mt-2 max-h-52 overflow-y-auto rounded-md p-2 font-mono text-[11px] leading-relaxed">
-                    {skipped.sample.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-          )}
-        </div>
-      </details>
-    </Card>
+      {summary && (
+        <p className="text-note flex items-start gap-2" role="status">
+          <Check className="text-link mt-0.5 size-4 shrink-0" strokeWidth={2.5} />
+          <span>{summarise(summary)}</span>
+        </p>
+      )}
+    </section>
   )
 }

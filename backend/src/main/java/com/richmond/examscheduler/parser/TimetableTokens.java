@@ -1,5 +1,6 @@
 package com.richmond.examscheduler.parser;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -119,15 +120,65 @@ public final class TimetableTokens {
     public static final Pattern TRAILING_MODE = Pattern.compile(
             "\\b(" + MODES + ")(\\s+(exam|examination))?\\s*$", Pattern.CASE_INSENSITIVE);
 
-    /** e.g. {@code DCIT204}, or {@code GEOG214/GEOD204} for a combined paper. */
-    public static final Pattern CODE_TOKEN = Pattern.compile("[A-Z]{3,5}\\d{3}[A-Z]?");
+    /**
+     * The number of a code with its optional letter, as in {@code MATH122A}. The
+     * letter is not taken when another follows it, because then it is the first
+     * letter of a title the code ran into: {@code CLAS101/111CIVILISATIONS}.
+     */
+    private static final String CODE_NUMBER = "\\d{3}(?:[A-Z](?![A-Z]))?(?![0-9])";
+
+    /**
+     * A code in a code cell, or the number of one whose letters were left out
+     * because they repeat: the {@code 417} of {@code HIST435/417}.
+     */
+    private static final Pattern CODE_OR_NUMBER = Pattern.compile(
+            "(?<![A-Z0-9])([A-Z]{3,5})?(" + CODE_NUMBER + ")");
 
     /**
      * One or more codes at the head of a line. A trailing slash is kept: the code
      * cell wraps mid-list as {@code EDCO204/TECS204/} then {@code TEIT204/EDSC204}.
+     * After a slash the letters may be missing, as in {@code HIST435/417}. A code
+     * in brackets is matched so that it is not read as title, but it points at
+     * another row rather than naming this one; see {@link #codesIn}.
      */
     public static final Pattern LEADING_CODES = Pattern.compile(
-            "^\\s*((?:[A-Z]{3,5}\\d{3}[A-Z]?)(?:\\s*/\\s*(?:[A-Z]{3,5}\\d{3}[A-Z]?)?)*)\\s*");
+            "^\\s*(\\(?[A-Z]{3,5}" + CODE_NUMBER + "\\)?"
+                    + "(?:\\s*/\\s*(?:\\(?(?:[A-Z]{3,5})?" + CODE_NUMBER + "\\)?)?)*)\\s*");
+
+    /**
+     * The ways a timetable that spells its mode out writes it, each against the
+     * wording the CSV carries. They are matched with spaces removed and case
+     * folded, because the source's own spelling wanders: UG's 2026/27 first
+     * semester has "Onsite/Phyiscal with Anwer Booklet", "Onsite Physical with
+     * answer booklets" and "Onsite/Online uisng Sakai" for the same two modes.
+     */
+    private static final List<ModeSpelling> MODE_SPELLINGS = List.of(
+            new ModeSpelling("Onsite/Physical with Answer Booklet",
+                    "(?:on-?site/?)?ph[a-z]{3,5}cal(?:with|using)an[a-z]{2,4}rbooklets?", true),
+            new ModeSpelling("Onsite/Online using Sakai",
+                    "(?:on-?site/?online|online/?on-?site|online)u[a-z]{3}gsakai", true),
+            new ModeSpelling("Offsite/Online using Sakai", "off-?site/?onlineu[a-z]{3}gsakai", true),
+            new ModeSpelling("Contact department", "contactdepartment", false),
+            new ModeSpelling("Take home", "takehome", false),
+            new ModeSpelling("Onsite practical", "on-?sitepractical", false));
+
+    /** The physical mode, when it wrapped and only its last word ends the row. */
+    private static final Pattern WRAPPED_MODE_END = Pattern.compile(
+            "\\s+booklets?\\s*$", Pattern.CASE_INSENSITIVE);
+
+    /** The first half of that wrapped mode, on the line above the row. */
+    private static final Pattern WRAPPED_MODE_START = Pattern.compile(
+            "(?:on-?site/?)?ph[a-z]{3,5}cal(?:with|using)an[a-z]{2,4}r$");
+
+    /** The mode that {@link #WRAPPED_MODE_END} stands for. */
+    private static final String PHYSICAL = MODE_SPELLINGS.getFirst().mode();
+
+    /**
+     * How many enrolment columns a timetable with spelled-out modes has: one for
+     * the Main campus and College of Health Sciences together, one for Accra City.
+     * They are usually empty.
+     */
+    private static final int SPELLED_MODE_FIGURES = 2;
 
     private static final Map<String, Integer> MONTH_NUMBERS = Map.ofEntries(
             Map.entry("JAN", 1), Map.entry("FEB", 2), Map.entry("MAR", 3),
@@ -270,6 +321,193 @@ public final class TimetableTokens {
     public record ModeMatch(String mode, int start, int end) {
     }
 
+    /**
+     * The course and the mode of a row in the layout with four campus figures,
+     * or empty if the line does not end that way.
+     */
+    public static Optional<RowTail> campusFiguresTail(String line) {
+        Matcher m = ENROLMENT_TAIL.matcher(line);
+        return m.matches()
+                ? Optional.of(new RowTail(m.group(1).trim(), m.group(2).trim(), true))
+                : Optional.empty();
+    }
+
+    /**
+     * The course and the mode of a row in a layout that spells its mode out:
+     * the course, then at most a pair of enrolment figures, then a mode in one of
+     * the {@link #MODE_SPELLINGS}. The mode comes back in its shipped wording.
+     *
+     * <p>Exactly two trailing numbers are figures; one is the end of the title
+     * ("FRENCH 1", "AFRICA UP TO 1500"). Three or more means the row belongs to
+     * the layout with four campus figures, and is left for that one.
+     */
+    public static Optional<RowTail> spelledModeTail(String line) {
+        int start = -1;
+        ModeSpelling matched = null;
+        for (ModeSpelling spelling : MODE_SPELLINGS) {
+            int found = squashedTailStart(line, spelling.pattern());
+            if (found >= 0 && (start < 0 || found < start)) {
+                start = found;
+                matched = spelling;
+            }
+        }
+        String mode = matched == null ? null : matched.mode();
+        boolean telling = matched != null && matched.telling();
+        if (start < 0) {
+            Matcher wrapped = WRAPPED_MODE_END.matcher(line);
+            if (!wrapped.find()) {
+                return Optional.empty();
+            }
+            start = wrapped.start();
+            mode = PHYSICAL;
+        }
+
+        String[] words = line.substring(0, start).trim().split(" ");
+        int figures = 0;
+        while (figures < words.length && words[words.length - 1 - figures].matches("\\d+")) {
+            figures++;
+        }
+        if (figures > SPELLED_MODE_FIGURES) {
+            return Optional.empty();
+        }
+        int keep = words.length - (figures == SPELLED_MODE_FIGURES ? figures : 0);
+        String lead = String.join(" ", List.of(words).subList(0, keep)).trim();
+        return Optional.of(new RowTail(lead, mode, telling));
+    }
+
+    /**
+     * The line without the first half of a mode that wrapped onto the next line,
+     * e.g. {@code Onsite/Physical using Answer} above a row ending in
+     * {@code Booklet}. Whatever title text shared the line is kept.
+     */
+    public static String withoutWrappedModeStart(String line) {
+        int start = squashedTailStart(line, WRAPPED_MODE_START);
+        return start < 0 ? line : line.substring(0, start).trim();
+    }
+
+    /**
+     * Where a match of {@code pattern}, run against the line with its spaces
+     * removed and its case folded, begins in the line itself. The pattern has to
+     * reach the end of the line and has to start at a word, so that the
+     * {@code PHYSICAL} of a title is never read as the start of a mode.
+     *
+     * @return the index in {@code line}, or -1
+     */
+    private static int squashedTailStart(String line, Pattern pattern) {
+        StringBuilder squashed = new StringBuilder(line.length());
+        int[] origin = new int[line.length()];
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (!Character.isWhitespace(c)) {
+                origin[squashed.length()] = i;
+                squashed.append(Character.toLowerCase(c));
+            }
+        }
+        Matcher m = pattern.matcher(squashed);
+        int from = 0;
+        while (from < squashed.length()) {
+            m.region(from, squashed.length());
+            if (!m.find() || m.end() != squashed.length()) {
+                return -1;
+            }
+            int start = origin[m.start()];
+            if (start == 0 || Character.isWhitespace(line.charAt(start - 1))
+                    || line.charAt(start - 1) == '/') {
+                return start;
+            }
+            from = m.start() + 1;
+        }
+        return -1;
+    }
+
+    /**
+     * A wording of a mode, and the pattern it is recognised by.
+     *
+     * @param telling whether a row ending this way is evidence of the layout.
+     *                UG's own phrases are; "Take home" could end a row anywhere.
+     */
+    private record ModeSpelling(String mode, Pattern pattern, boolean telling) {
+        ModeSpelling(String mode, String squashed, boolean telling) {
+            this(mode, Pattern.compile("(?:" + squashed + ")$"), telling);
+        }
+    }
+
+    /**
+     * What a row line holds besides its ending: the course text, and the mode it
+     * ended with.
+     *
+     * @param telling whether the ending is particular enough to say which layout
+     *                the document is in, rather than merely being readable by it
+     */
+    public record RowTail(String lead, String mode, boolean telling) {
+    }
+
+    /**
+     * The date a weekday-led heading names, with the year put right when the
+     * weekday shows it is wrong.
+     *
+     * <p>A timetable for exams that straddle New Year is typed in the old year
+     * out of habit: UG's 2026/27 first semester heads twelve days of January and
+     * February 2027 with 2026. Those days fall on other weekdays in 2026, and the
+     * weekday printed with them is right for 2027. The year is the part that is
+     * wrong, because it is the part that is the same on every heading, so the
+     * year either side whose weekday matches is taken. When neither matches,
+     * something else is wrong, and the date is left as printed.
+     */
+    public static Optional<HeadingDate> headingDate(String line) {
+        Optional<DateMatch> found = findDate(line);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        LocalDate printed = found.get().date();
+        Optional<DayOfWeek> weekday = weekdayOf(line);
+        if (weekday.isEmpty() || printed.getDayOfWeek() == weekday.get()) {
+            return Optional.of(new HeadingDate(printed, printed));
+        }
+        for (int shift : new int[] {1, -1}) {
+            LocalDate candidate = printed.plusYears(shift);
+            if (candidate.getDayOfMonth() == printed.getDayOfMonth()
+                    && candidate.getDayOfWeek() == weekday.get()) {
+                return Optional.of(new HeadingDate(candidate, printed));
+            }
+        }
+        return Optional.of(new HeadingDate(printed, printed));
+    }
+
+    private static Optional<DayOfWeek> weekdayOf(String line) {
+        Matcher m = DATE_HEADING.matcher(line.trim());
+        if (!m.matches()) {
+            return Optional.empty();
+        }
+        return switch (m.group(1).substring(0, 3).toUpperCase(Locale.ROOT)) {
+            case "MON" -> Optional.of(DayOfWeek.MONDAY);
+            case "TUE" -> Optional.of(DayOfWeek.TUESDAY);
+            case "WED" -> Optional.of(DayOfWeek.WEDNESDAY);
+            case "THU" -> Optional.of(DayOfWeek.THURSDAY);
+            case "FRI" -> Optional.of(DayOfWeek.FRIDAY);
+            case "SAT" -> Optional.of(DayOfWeek.SATURDAY);
+            case "SUN" -> Optional.of(DayOfWeek.SUNDAY);
+            default -> Optional.empty();
+        };
+    }
+
+    /** A heading's date, and what it said before its year was put right. */
+    public record HeadingDate(LocalDate date, LocalDate printed) {
+        public boolean corrected() {
+            return !date.equals(printed);
+        }
+    }
+
+    /**
+     * A sitting time with an impossible half of the day put right. No paper starts
+     * between nine at night and six in the morning, so {@code 11:30 PM} among the
+     * 7:30, 11:30 and 3:30 sittings is 11:30 AM with the wrong meridiem.
+     */
+    public static LocalTime plausibleStart(LocalTime time) {
+        int hour = time.getHour();
+        return hour >= 21 || hour < 6 ? time.plusHours(12) : time;
+    }
+
     /** True when the line is a standalone date heading rather than a data row. */
     public static boolean isDateHeading(String line) {
         String trimmed = line.trim();
@@ -296,13 +534,27 @@ public final class TimetableTokens {
     }
 
     /**
-     * Every course code in a run like {@code EDCO204/TECS204/TEIT204}, in order.
+     * Every course code in a code cell like {@code EDCO204/TECS204/TEIT204}, in
+     * order. A number standing alone after a slash takes the letters of the code
+     * before it: {@code HIST435/417} is HIST435 and HIST417.
+     *
+     * <p>A code in brackets is left out. In UG's 2026/27 first semester,
+     * {@code ACTU203/303} over {@code (STAT455)} sits beside a row of STAT455's
+     * own, ACTUARIAL STATISTICS I, in the same sitting: the bracket is a pointer
+     * to it, and taking it as a code would give STAT455 the ACTU title.
      */
     public static List<String> codesIn(String text) {
         List<String> found = new ArrayList<>();
-        Matcher m = CODE_TOKEN.matcher(text.toUpperCase(Locale.ROOT));
+        String letters = null;
+        String unbracketed = text.toUpperCase(Locale.ROOT).replaceAll("\\([^)]*\\)", " ");
+        Matcher m = CODE_OR_NUMBER.matcher(unbracketed);
         while (m.find()) {
-            found.add(m.group());
+            if (m.group(1) != null) {
+                letters = m.group(1);
+            } else if (letters == null) {
+                continue;
+            }
+            found.add(letters + m.group(2));
         }
         return found;
     }

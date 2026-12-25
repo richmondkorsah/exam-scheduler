@@ -1,7 +1,5 @@
 package com.richmond.examscheduler.parser;
 
-import org.springframework.stereotype.Component;
-
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -17,16 +15,20 @@ import java.util.List;
  * much of it it can account for.
  *
  * <p>To support a new shape, add a layout rather than adding branches here.
+ *
+ * <p>Not a Spring bean: the running app never parses a timetable. Only the
+ * offline tools ({@link TimetableCsvExport}, {@link TimetableTextDump}) and the
+ * tests do.
  */
-@Component
 public class PdfTimetableParser {
 
     private final List<TimetableLayout> layouts = List.of(
-            new SessionBlockLayout(),
+            SessionBlockLayout.campusFigures(),
+            SessionBlockLayout.spelledModes(),
             new GroupedRowLayout());
 
     public ParseResult parse(byte[] pdf) throws IOException {
-        return parseText(PdfTextExtractor.extract(pdf));
+        return parseText(PdfTextExtractor.extractRows(pdf));
     }
 
     /**

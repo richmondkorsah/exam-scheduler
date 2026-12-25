@@ -16,16 +16,10 @@ WORKDIR /app
 
 COPY --from=build /build/target/*.jar app.jar
 
-# Railway mounts a volume here so the database outlives a deploy. It is created
-# so the app still starts when no volume is attached -- SQLite will not open a
-# database in a directory that does not exist.
-RUN mkdir -p /app/data
-ENV EXAM_SCHEDULER_DB=/app/data/exam-scheduler.db
-
-# Left as root deliberately. Railway mounts volumes owned by root, so a non-root
-# image cannot write to its own database without also setting RAILWAY_RUN_UID=0
-# on the service -- a footgun that surfaces as a confusing permission error on
-# first deploy. Harden this only alongside that variable.
+# Nothing is written to disk -- the timetable is read from the jar into memory
+# -- so there is no volume to mount and no reason to run as root.
+RUN useradd --system --create-home --uid 10001 app
+USER app
 
 # Shell form on purpose: PORT is injected at runtime, and exec form would pass
 # the literal string "${PORT}" to the JVM.

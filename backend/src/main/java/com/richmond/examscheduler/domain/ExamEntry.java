@@ -1,12 +1,5 @@
 package com.richmond.examscheduler.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-
 import com.richmond.examscheduler.parser.TimetableTokens;
 
 import java.time.LocalDate;
@@ -15,32 +8,31 @@ import java.util.Objects;
 
 /**
  * A single exam sitting parsed out of the master timetable.
+ *
+ * <p>Immutable. A parser makes these without an id; {@link Timetable} gives each
+ * one its id when the semester's timetable is assembled, because only then is
+ * it known which other sittings it has to be told apart from.
  */
-@Entity
-@Table(name = "exam_entry")
-public class ExamEntry {
+public final class ExamEntry {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    /** Null until the entry is part of a {@link Timetable}. */
+    private final Long id;
 
-    @Column(nullable = false)
-    private String courseCode;
+    private final String courseCode;
 
     /** Optional -- only populated when the source PDF carries course titles. */
-    private String courseName;
+    private final String courseName;
 
-    @Column(nullable = false)
-    private LocalDate examDate;
+    private final LocalDate examDate;
 
-    private LocalTime startTime;
+    private final LocalTime startTime;
 
-    private LocalTime endTime;
+    private final LocalTime endTime;
 
-    private String venue;
+    private final String venue;
 
     /** Optional -- how the paper is sat, when the timetable carries that column. */
-    private String mode;
+    private final String mode;
 
     /**
      * The course code stripped to letters and digits, e.g. {@code DCIT204}.
@@ -49,23 +41,29 @@ public class ExamEntry {
      * {@code DCIT-204}. The display form is kept verbatim in {@link #courseCode};
      * this is what selections are matched on, so the spelling never matters.
      */
-    @Column(nullable = false)
-    private String codeKey;
-
-    protected ExamEntry() {
-        // for JPA
-    }
+    private final String codeKey;
 
     public ExamEntry(String courseCode, String courseName, LocalDate examDate,
                      LocalTime startTime, LocalTime endTime, String venue, String mode) {
-        this.courseCode = courseCode;
+        this(null, courseCode, courseName, examDate, startTime, endTime, venue, mode);
+    }
+
+    private ExamEntry(Long id, String courseCode, String courseName, LocalDate examDate,
+                      LocalTime startTime, LocalTime endTime, String venue, String mode) {
+        this.id = id;
+        this.courseCode = Objects.requireNonNull(courseCode, "courseCode");
         this.courseName = courseName;
-        this.examDate = examDate;
+        this.examDate = Objects.requireNonNull(examDate, "examDate");
         this.startTime = startTime;
         this.endTime = endTime;
         this.venue = venue;
         this.mode = mode;
         this.codeKey = TimetableTokens.codeKey(courseCode);
+    }
+
+    /** The same sitting, carrying the id its timetable gave it. */
+    ExamEntry withId(long id) {
+        return new ExamEntry(id, courseCode, courseName, examDate, startTime, endTime, venue, mode);
     }
 
     public Long getId() {
@@ -117,7 +115,8 @@ public class ExamEntry {
 
     /**
      * Identity for de-duplication: the same course can legitimately appear twice
-     * (two venues for one sitting), but the exact same row should not.
+     * (two venues for one sitting), but the exact same row should not. The id is
+     * left out, so a row and its id-carrying copy are the same sitting.
      */
     @Override
     public boolean equals(Object o) {

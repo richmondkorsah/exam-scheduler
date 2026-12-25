@@ -1,6 +1,7 @@
 package com.richmond.examscheduler.pdf;
 
 import com.richmond.examscheduler.registration.Registration;
+import jakarta.validation.constraints.Size;
 
 /**
  * The institution and student lines printed above a personal schedule.
@@ -16,8 +17,16 @@ import com.richmond.examscheduler.registration.Registration;
  * @param college blank when the school is not one whose college we can vouch
  *                for; the line is then left out rather than guessed
  */
-public record ScheduleHeader(String university, String college, String school,
-                             String programme, String period, int level) {
+public record ScheduleHeader(@Size(max = MAX_LINE, message = LINE_TOO_LONG) String university,
+                             @Size(max = MAX_LINE, message = LINE_TOO_LONG) String college,
+                             @Size(max = MAX_LINE, message = LINE_TOO_LONG) String school,
+                             @Size(max = MAX_LINE, message = LINE_TOO_LONG) String programme,
+                             @Size(max = MAX_LINE, message = LINE_TOO_LONG) String period,
+                             int level) {
+
+    /** One line of the masthead; the longest real programme name is under 90. */
+    static final int MAX_LINE = 160;
+    static final String LINE_TOO_LONG = "That's too long to print at the top of the schedule";
 
     /**
      * Fills in the university and turns any absent line into an empty one.
@@ -47,11 +56,11 @@ public record ScheduleHeader(String university, String college, String school,
                 registration.level());
     }
 
-    /** The programme and level as one line: {@code BSc … · Level 200}. */
+    /** The programme and level as one line: {@code BSc Computer Science, Level 200}. */
     public String programmeAndLevel() {
         if (level <= 0) {
             return programme;
         }
-        return programme.isBlank() ? "Level " + level : programme + "  ·  Level " + level;
+        return programme.isBlank() ? "Level " + level : programme + ", Level " + level;
     }
 }

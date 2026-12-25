@@ -153,15 +153,17 @@ route let any visitor replace every student's timetable at once.
 
 Three numbered steps, because the order is real: **Add your courses**,
 **Check your timetable**, **Download your PDF**. Each heading carries its
-status ("7 added", "2 things to sort out"), and a finished step swaps its
-number for a tick, so the page says how far along you are without a separate
-progress bar. On a wide screen step 1 sits on the left and scrolls on its own;
+status ("7 added", "2 things to sort out"), and only the step you're on has
+its number ringed in blue, so the page says how far along you are without a
+separate progress bar. On a wide screen step 1 sits on the left and scrolls on its own;
 on a phone it folds to a line of course codes once there are any, so the
 timetable is the next thing on screen.
 
-The page is a pale green-grey desk with each step a white sheet on it. One deep
-green (`#1A6B4F`) for anything pressable, done or picked; red only for a clash
-or an error; amber only for a choice still to make. No per-course colours and no
+The page is a pale grey desk with each step a white sheet on it. One blue, the
+blue of the biro an exam is written in (`#2D3ED4`), for anything pressable,
+done or picked; red only for a clash or an error; amber only for a choice
+still to make. Every text colour clears 4.5:1 and every field edge 3:1, in
+both themes. No per-course colours and no
 decorative motion.
 
 One family, **IBM Plex Sans**, self-hosted from `@fontsource-variable`: drawn

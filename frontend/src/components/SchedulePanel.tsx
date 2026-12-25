@@ -318,11 +318,23 @@ function Papers({ preview, actions }: { preview: SchedulePreview; actions: Actio
                   isPast(day.date) && 'text-muted-foreground',
                 )}
               >
+                {/*
+                  The hidden commas keep a screen reader from running the parts
+                  together as "January Next in 6 days".
+                */}
                 <span className="flex items-center gap-2 font-semibold">
                   {formatDateLong(day.date)}
-                  {day.rows[0].next && <Badge variant="selected">Next</Badge>}
+                  {day.rows[0].next && (
+                    <>
+                      <span className="sr-only">,</span>
+                      <Badge variant="selected">Next</Badge>
+                    </>
+                  )}
                 </span>
-                <span className="text-muted-foreground text-note">{relativeDay(day.date)}</span>
+                <span className="text-muted-foreground text-note">
+                  <span className="sr-only">, </span>
+                  {relativeDay(day.date)}
+                </span>
               </h3>,
               ...day.rows.map((row) => <PaperCard key={row.exam.id} {...row} {...actions} />),
             ])}
@@ -341,7 +353,7 @@ function Papers({ preview, actions }: { preview: SchedulePreview; actions: Actio
             button showing at once.
           */}
           <div className="hidden overflow-x-auto @min-[46rem]:block">
-          <table className="w-full border-collapse text-left">
+          <table className="w-full border-collapse text-left" aria-label="Your papers, soonest first">
             <thead>
               <tr className="text-note text-muted-foreground">
                 <th scope="col" className="w-[9.5rem] py-2 pr-3 pl-5 font-medium">
@@ -825,6 +837,7 @@ export function AddCourse({
   onAdd: (courseCode: string) => void
 }) {
   const [query, setQuery] = useState('')
+  const box = useRef<HTMLInputElement>(null)
 
   const already = useMemo(() => new Set(exams.map((exam) => codeKey(exam.courseCode))), [exams])
 
@@ -845,6 +858,9 @@ export function AddCourse({
   function add(courseCode: string) {
     onAdd(courseCode)
     setQuery('')
+    // The button pressed goes with the list, so focus goes back to the box,
+    // ready for the next course, instead of falling to the top of the page.
+    box.current?.focus()
   }
 
   const eg = example ? `, e.g. ${example.courseCode}` : ''
@@ -854,6 +870,7 @@ export function AddCourse({
       <div className="relative">
         <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
         <Input
+          ref={box}
           type="search"
           className="pl-9"
           placeholder={`Add another course${eg}`}
@@ -862,6 +879,17 @@ export function AddCourse({
           aria-label="Add another course"
         />
       </div>
+
+      {/* The list below appears as you type, so a screen reader is told what's in it. */}
+      <p className="sr-only" role="status">
+        {query.trim() === ''
+          ? ''
+          : matches.length === 0
+            ? 'No course matches.'
+            : matches.length === 1
+              ? '1 course matches. Tab to it to add it.'
+              : `${matches.length} courses match. Tab to one to add it.`}
+      </p>
 
       {query.trim() !== '' && (
         <ul className="border-input bg-popover text-popover-foreground mt-2 overflow-hidden rounded-md border">

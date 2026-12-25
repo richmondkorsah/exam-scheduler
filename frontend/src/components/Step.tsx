@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -10,8 +9,8 @@ export type StepState = 'done' | 'current' | 'waiting'
  *
  * The number is there because the order is real: there is nothing to check
  * until courses are in, and nothing worth downloading until it has been
- * checked. A finished step swaps its number for a tick, so the page says how
- * far along you are without a separate progress bar.
+ * checked. Only the step you're on has its number ringed in blue; a finished
+ * one says so in the words on the right of its heading ("6 added").
  */
 export function Step({
   number,
@@ -43,12 +42,12 @@ export function Step({
           aria-hidden
           className={cn(
             'figures flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
-            state === 'done' && 'bg-primary text-primary-foreground',
-            state === 'current' && 'border-primary text-link border-2',
-            state === 'waiting' && 'border-input text-muted-foreground border',
+            state === 'current'
+              ? 'border-primary text-link border-2'
+              : 'border-input text-muted-foreground border',
           )}
         >
-          {state === 'done' ? <Check className="size-4" strokeWidth={3} /> : number}
+          {number}
         </span>
         {/*
           Focusable from script only, for the skip link and for when the row

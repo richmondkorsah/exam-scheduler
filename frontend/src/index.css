@@ -6,35 +6,36 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * The page is a desk and each step is a sheet of paper on it. One deep green
- * for whatever you can press, have done or have picked. Red is a clash or an
+ * The page is a desk and each step is a sheet of paper on it. One blue, the
+ * blue of the biro an exam is written in, for whatever you can press, have
+ * done or have picked. The greys lean very slightly towards it. Red is a clash or an
  * error and amber is a choice you still have to make; neither turns up for any
  * other reason.
  */
 :root {
   --radius: 0.5rem;
 
-  --background: #eef1ed;
-  --foreground: #17211c;
+  --background: #f1f2f3;
+  --foreground: #191a20;
   --card: #ffffff;
-  --card-foreground: #17211c;
+  --card-foreground: #191a20;
   --popover: #ffffff;
-  --popover-foreground: #17211c;
+  --popover-foreground: #191a20;
 
-  /* White on it is 6.4:1. */
-  --primary: #1a6b4f;
+  /* White on it is 7.6:1. */
+  --primary: #2d3ed4;
   --primary-foreground: #ffffff;
-  --link: #17654a;
+  --link: #2d3ed4;
   /* A ticked course, a finished step, the next paper. */
-  --selected: #e2efe8;
-  --selected-foreground: #134d38;
+  --selected: #e9eaf4;
+  --selected-foreground: #2534b8;
 
-  --secondary: #eef1ee;
-  --secondary-foreground: #17211c;
-  --muted: #f5f7f4;
-  --muted-foreground: #56625b;
-  --accent: #edf1ee;
-  --accent-foreground: #17211c;
+  --secondary: #f1f2f3;
+  --secondary-foreground: #191a20;
+  --muted: #f7f7f8;
+  --muted-foreground: #575861;
+  --accent: #f0f0f2;
+  --accent-foreground: #191a20;
 
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
@@ -45,38 +46,38 @@
   --warning-soft: #fff3d9;
   --warning-line: #ecd08f;
 
-  --border: #d8ded9;
-  /* A field's edge, drawn to 3:1 against white. */
-  --input: #87918b;
-  --ring: #1a6b4f;
+  --border: #dcdce0;
+  /* A field's edge: 3:1 or more on white, the page and a ticked row. */
+  --input: #818389;
+  --ring: #2d3ed4;
 
-  --tour-scrim: rgb(16 24 20 / 0.55);
+  --tour-scrim: rgb(17 18 24 / 0.55);
 }
 
 .dark {
-  --background: #101512;
-  --foreground: #e4ebe7;
-  --card: #171d1a;
-  --card-foreground: #e4ebe7;
-  --popover: #1c231f;
-  --popover-foreground: #e4ebe7;
+  --background: #101114;
+  --foreground: #e6e6ea;
+  --card: #17181c;
+  --card-foreground: #e6e6ea;
+  --popover: #1c1d21;
+  --popover-foreground: #e6e6ea;
 
-  /* White on it is 5:1. */
-  --primary: #2f7d60;
+  /* White on it is 4.6:1, and a ticked box is 3:1 against its row. */
+  --primary: #4c5ada;
   --primary-foreground: #ffffff;
-  --link: #7fcfac;
-  --selected: #1b2c24;
-  --selected-foreground: #9fdcc0;
+  --link: #949bdb;
+  --selected: #191b2e;
+  --selected-foreground: #b1b6e7;
 
-  --secondary: #222a26;
-  --secondary-foreground: #e4ebe7;
-  --muted: #1c231f;
-  --muted-foreground: #9ba8a1;
-  --accent: #222a26;
-  --accent-foreground: #e4ebe7;
+  --secondary: #232429;
+  --secondary-foreground: #e6e6ea;
+  --muted: #1c1d21;
+  --muted-foreground: #9fa0a8;
+  --accent: #232429;
+  --accent-foreground: #e6e6ea;
 
   --destructive: #ff8b7d;
-  --destructive-foreground: #101512;
+  --destructive-foreground: #101114;
   --destructive-soft: #2e1a19;
   --destructive-line: #5c2c27;
 
@@ -84,9 +85,9 @@
   --warning-soft: #29220f;
   --warning-line: #574419;
 
-  --border: #2a332e;
-  --input: #6c7871;
-  --ring: #7fcfac;
+  --border: #2b2c31;
+  --input: #717379;
+  --ring: #949bdb;
 
   --tour-scrim: rgb(0 0 0 / 0.7);
 }

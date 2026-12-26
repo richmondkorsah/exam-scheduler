@@ -29,6 +29,19 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # The wrapper downloads Maven itself before anything else, and gives up on
+      # the first failed fetch. A run on main can't use the cache a pull
+      # request's run saved, so the first run after a merge always downloads,
+      # and one dropped download from Maven Central failed main after #1 was
+      # merged. On a cache hit this step takes a second.
+      - name: Fetch Maven
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -B --version && exit 0
+            echo "Fetching Maven failed (attempt $attempt of 3), trying again in 15s"
+            sleep 15
+          done
+          exit 1
       # verify, not test: it also packages the jar, so a build that would fail
       # on Railway fails here first. Includes starting the app with the
       # shipped CSV (BackendApplicationTests).

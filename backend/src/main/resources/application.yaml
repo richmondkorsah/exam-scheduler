@@ -8,13 +8,19 @@ spring:
     name: exam-timetable
 
   # The only upload is a student's Proof of Registration: one printed web page,
-  # a few hundred KB. 5 MB leaves room for a heavy logo without letting anyone
-  # make the server hold and parse something enormous. ApiExceptionHandler's
-  # message names this limit.
+  # a few hundred KB. 4 MB leaves room for a heavy logo without letting anyone
+  # make the server hold and parse something enormous, and keeps the whole
+  # request under the 4.5 MB a Vercel Function accepts (the rest of the 4300 KB
+  # is the form around the file). ApiExceptionHandler's message names this
+  # limit, and the page reads it from /timetable/info.
+  #
+  # The threshold keeps an upload in memory instead of a temporary file, so
+  # nothing in a request needs a writable disk.
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 5MB
+      max-file-size: 4MB
+      max-request-size: 4300KB
+      file-size-threshold: 4MB
 
 
 # The OpenAPI document exists to generate the frontend's types (`npm run
@@ -26,7 +32,8 @@ springdoc:
     enabled: false
 
 server:
-  # Railway injects PORT at runtime; 8080 is the local default.
+  # The host sets PORT (on Vercel, in the project's environment variables);
+  # 8080 is the local default.
   port: ${PORT:8080}
   # The course list is ~100 KB of JSON and ~17 KB gzipped. JSON is in the
   # default MIME types; the PDF is not, and would barely shrink anyway.

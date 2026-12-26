@@ -84,7 +84,7 @@ class TimetableEndToEndTest {
                 .andExpect(jsonPath("$.provisional").value(true))
                 .andExpect(jsonPath("$.firstDate").value(dates.getFirst().toString()))
                 .andExpect(jsonPath("$.lastDate").value(dates.getLast().toString()))
-                .andExpect(jsonPath("$.uploadLimitBytes").value(5 * 1024 * 1024));
+                .andExpect(jsonPath("$.uploadLimitBytes").value(4 * 1024 * 1024));
     }
 
     @Test
